@@ -20,10 +20,11 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
+import com.moderncraft.core.AccountType
 import com.moderncraft.core.InstanceSettingsStore
 import com.moderncraft.core.LaunchCommandBuilder
 import com.moderncraft.core.LaunchRequest
-import com.moderncraft.core.OfflineAccount
+import com.moderncraft.core.LauncherAccount
 import com.moderncraft.launcher.touch.FclControllerLayout
 import com.moderncraft.launcher.touch.FclLayoutLoader
 import com.moderncraft.launcher.touch.TouchOverlayView
@@ -38,6 +39,10 @@ import java.util.concurrent.atomic.AtomicBoolean
 class GameActivity : ComponentActivity(), TextureView.SurfaceTextureListener {
     companion object {
         const val EXTRA_USERNAME = "username"
+        const val EXTRA_ACCOUNT_TYPE = "account_type"
+        const val EXTRA_ACCOUNT_UUID = "account_uuid"
+        const val EXTRA_ACCOUNT_ACCESS_TOKEN = "account_access_token"
+        const val EXTRA_ACCOUNT_XUID = "account_xuid"
         const val EXTRA_MC_DIR = "mc_dir"
         const val EXTRA_VERSION_ID = "version_id"
         const val EXTRA_MEMORY_MB = "memory_mb"
@@ -258,6 +263,24 @@ class GameActivity : ComponentActivity(), TextureView.SurfaceTextureListener {
 
     private fun startGameJvm(width: Int, height: Int) {
         val username = intent.getStringExtra(EXTRA_USERNAME) ?: "Player"
+        val accountType = runCatching {
+            AccountType.valueOf(intent.getStringExtra(EXTRA_ACCOUNT_TYPE) ?: AccountType.DEMO.name)
+        }.getOrDefault(AccountType.DEMO)
+        val accountUuid = intent.getStringExtra(EXTRA_ACCOUNT_UUID)
+            ?.takeIf { it.isNotBlank() }
+            ?: LauncherAccount.offlineUuidNoDash(username)
+        val account = LauncherAccount(
+            id = if (accountType == AccountType.DEMO) {
+                LauncherAccount.DEMO_ACCOUNT_ID
+            } else {
+                "${accountType.name.lowercase()}:$accountUuid"
+            },
+            type = accountType,
+            username = username,
+            uuidNoDash = accountUuid,
+            accessToken = intent.getStringExtra(EXTRA_ACCOUNT_ACCESS_TOKEN) ?: "0",
+            xuid = intent.getStringExtra(EXTRA_ACCOUNT_XUID) ?: "0"
+        )
         val mcDir = intent.getStringExtra(EXTRA_MC_DIR)
         val versionId = intent.getStringExtra(EXTRA_VERSION_ID)
         if (mcDir.isNullOrBlank() || versionId.isNullOrBlank()) {
@@ -300,7 +323,7 @@ class GameActivity : ComponentActivity(), TextureView.SurfaceTextureListener {
                 val launchReq = LaunchRequest(
                     minecraftDir = mcDir,
                     versionId = versionId,
-                    account = OfflineAccount(username),
+                    account = account,
                     maxMemoryMb = memoryMb,
                     minMemoryMb = minMemoryMb,
                     width = width,

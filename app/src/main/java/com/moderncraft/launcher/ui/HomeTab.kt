@@ -37,8 +37,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.moderncraft.core.AccountType
 import com.moderncraft.core.InstalledVersion
 import com.moderncraft.core.InstanceSettings
+import com.moderncraft.core.LauncherAccount
 import com.moderncraft.runtime.VulkanCapabilities
 
 /** Helper for Android 16 / Material 3 Expressive segmented grouped list item corners. */
@@ -56,7 +58,8 @@ fun segmentedItemShape(index: Int, count: Int): RoundedCornerShape {
 @Composable
 fun HomeTab(
     modifier: Modifier,
-    username: String,
+    activeAccount: LauncherAccount,
+    isLaunching: Boolean,
     vkCaps: VulkanCapabilities?,
     runtimeStatus: String,
     runtimeReady: Boolean,
@@ -102,20 +105,25 @@ fun HomeTab(
                     modifier = Modifier
                         .size(44.dp)
                         .clip(CircleShape)
-                        .background(cs.primaryContainer),
+                        .background(if (activeAccount.isMicrosoft) cs.primaryContainer else cs.secondaryContainer),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = username.firstOrNull()?.uppercaseChar()?.toString() ?: "P",
+                        text = activeAccount.username.firstOrNull()?.uppercaseChar()?.toString() ?: "P",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
-                        color = cs.onPrimaryContainer
+                        color = if (activeAccount.isMicrosoft) cs.onPrimaryContainer else cs.onSecondaryContainer
                     )
                 }
 
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    val accountBadge = when (activeAccount.type) {
+                        AccountType.DEMO -> "Demo 试玩"
+                        AccountType.MICROSOFT -> "微软正版"
+                        AccountType.OFFLINE -> "离线账号"
+                    }
                     Text(
-                        text = username.ifBlank { "Player" },
+                        text = if (activeAccount.isDemo) "Demo 试玩模式" else activeAccount.username,
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Medium,
                         color = cs.onSurface,
@@ -124,12 +132,14 @@ fun HomeTab(
                     )
                     val subtitle = if (!runtimeReady) {
                         runtimeStatus
+                    } else if (activeAccount.isDemo) {
+                        "未登录正版 · 点击前往登录微软账号"
                     } else {
                         val vk = vkCaps?.versionString ?: "..."
                         if (selectedSettings != null) {
-                            "Vulkan $vk · ${selectedSettings.maxMemoryMb} MB"
+                            "$accountBadge · Vulkan $vk · ${selectedSettings.maxMemoryMb} MB"
                         } else {
-                            "Vulkan $vk · OpenJDK 25"
+                            "$accountBadge · Vulkan $vk · OpenJDK 25"
                         }
                     }
                     Text(
@@ -311,7 +321,7 @@ fun HomeTab(
         }
 
         // Bottom CTA row: Launch pill + quick Instance Settings button
-        val canLaunch = runtimeReady && username.isNotBlank() && selectedVer != null
+        val canLaunch = runtimeReady && !isLaunching && selectedVer != null
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -329,8 +339,14 @@ fun HomeTab(
             ) {
                 Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(22.dp))
                 Spacer(Modifier.width(8.dp))
+                val launchLabel = when {
+                    isLaunching -> "正在校验正版令牌..."
+                    selectedVer == null -> "请先选择实例"
+                    activeAccount.isDemo -> "Demo 试玩 ${selectedVer.id}"
+                    else -> "启动 ${selectedVer.id}"
+                }
                 Text(
-                    text = if (selectedVer != null) "启动 ${selectedVer.id}" else "请先选择实例",
+                    text = launchLabel,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Medium,
                     maxLines = 1,

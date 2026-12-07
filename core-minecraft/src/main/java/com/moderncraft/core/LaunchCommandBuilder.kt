@@ -59,10 +59,10 @@ object LaunchCommandBuilder {
             "\${assets_root}" to assetsDir.absolutePath,
             "\${assets_index_name}" to assetIndex,
             "\${auth_uuid}" to request.account.uuidNoDash,
-            "\${auth_access_token}" to "0",
+            "\${auth_access_token}" to request.account.accessToken.ifBlank { "0" },
             "\${clientid}" to "0",
-            "\${auth_xuid}" to "0",
-            "\${user_type}" to "legacy",
+            "\${auth_xuid}" to request.account.xuid.ifBlank { "0" },
+            "\${user_type}" to request.account.userType,
             "\${version_type}" to (merged.type ?: "release"),
             "\${resolution_width}" to request.width.toString(),
             "\${resolution_height}" to request.height.toString(),
@@ -142,6 +142,10 @@ object LaunchCommandBuilder {
         if (serverAddr.isNotEmpty() && !args.contains("--quickPlayMultiplayer")) {
             args += "--quickPlayMultiplayer"
             args += serverAddr
+        }
+
+        if (request.account.isDemo && !args.contains("--demo")) {
+            args += "--demo"
         }
 
         if (!args.contains("--width")) {

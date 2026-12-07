@@ -3,6 +3,7 @@ import org.tukaani.xz.LZMA2Options
 import org.tukaani.xz.XZOutputStream
 import java.io.BufferedOutputStream
 import java.io.ByteArrayOutputStream
+import java.util.Properties
 import java.util.zip.CRC32
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
@@ -35,6 +36,30 @@ android {
         targetSdk = libs.versions.targetSdk.get().toInt()
         versionCode = 100
         versionName = "1.0.0"
+
+        val localProps = Properties().apply {
+            val f = rootProject.file("local.properties")
+            if (f.isFile) f.inputStream().use { load(it) }
+        }
+        val msaClientId = providers.gradleProperty("mcl.msa.clientId").orNull
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+            ?: localProps.getProperty("mcl.msa.clientId")?.trim()?.takeIf { it.isNotEmpty() }
+            ?: System.getenv("MCL_MSA_CLIENT_ID")?.trim()?.takeIf { it.isNotEmpty() }
+            ?: ""
+        val msaRedirectHost = providers.gradleProperty("mcl.msa.redirectHost").orNull
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+            ?: localProps.getProperty("mcl.msa.redirectHost")?.trim()?.takeIf { it.isNotEmpty() }
+            ?: "127.0.0.1"
+        val msaCallbackPath = providers.gradleProperty("mcl.msa.callbackPath").orNull
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+            ?: localProps.getProperty("mcl.msa.callbackPath")?.trim()?.takeIf { it.isNotEmpty() }
+            ?: "/callback"
+        buildConfigField("String", "MSA_CLIENT_ID", "\"${msaClientId.replace("\\", "\\\\").replace("\"", "\\\"")}\"")
+        buildConfigField("String", "MSA_REDIRECT_HOST", "\"${msaRedirectHost.replace("\\", "\\\\").replace("\"", "\\\"")}\"")
+        buildConfigField("String", "MSA_CALLBACK_PATH", "\"${msaCallbackPath.replace("\\", "\\\\").replace("\"", "\\\"")}\"")
 
         ndk {
             val targetAbi = providers.gradleProperty("mcl.abi").orElse("arm64-v8a").get()

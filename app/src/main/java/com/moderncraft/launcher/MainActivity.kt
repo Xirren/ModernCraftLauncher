@@ -38,6 +38,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.core.content.ContextCompat
+import com.moderncraft.core.AccountState
+import com.moderncraft.core.AccountStore
 import com.moderncraft.core.DownloadMirror
 import com.moderncraft.core.DownloadProgress
 import com.moderncraft.core.FabricLoaderVersion
@@ -45,6 +47,8 @@ import com.moderncraft.core.InstalledVersion
 import com.moderncraft.core.InstanceManager
 import com.moderncraft.core.InstanceSettings
 import com.moderncraft.core.InstanceSettingsStore
+import com.moderncraft.core.LauncherAccount
+import com.moderncraft.core.MicrosoftAuthClient
 import com.moderncraft.core.ModLoaderInstaller
 import com.moderncraft.core.NeoForgeVersion
 import com.moderncraft.core.RemoteVersion
@@ -87,16 +91,14 @@ class MainActivity : ComponentActivity() {
         setContent {
             MclTheme {
                 LauncherShell(
-                    initialUsername = prefs.getString("username", "Player") ?: "Player",
                     initialMcDir = prefs.getString("mc_dir", defaultMcDir) ?: defaultMcDir,
                     initialSelectedVersion = prefs.getString("selected_version", null),
                     legacyDefaultMemoryMb = prefs.getInt("memory_mb", 2048),
                     resumeTick = resumeTick.intValue,
                     hasStoragePermission = { checkStoragePermission() },
                     onRequestStoragePermission = { requestStoragePermission() },
-                    onSavePrefs = { user, dir, selectedVer ->
+                    onSavePrefs = { dir, selectedVer ->
                         prefs.edit()
-                            .putString("username", user)
                             .putString("mc_dir", dir)
                             .putString("selected_version", selectedVer)
                             .apply()
@@ -104,9 +106,13 @@ class MainActivity : ComponentActivity() {
                     onOpenControlEditor = {
                         startActivity(Intent(this, ControlEditorActivity::class.java))
                     },
-                    onLaunch = { user, dir, versionId, settings ->
+                    onLaunch = { account, dir, versionId, settings ->
                         val intent = Intent(this, GameActivity::class.java).apply {
-                            putExtra(GameActivity.EXTRA_USERNAME, user)
+                            putExtra(GameActivity.EXTRA_USERNAME, account.username)
+                            putExtra(GameActivity.EXTRA_ACCOUNT_TYPE, account.type.name)
+                            putExtra(GameActivity.EXTRA_ACCOUNT_UUID, account.uuidNoDash)
+                            putExtra(GameActivity.EXTRA_ACCOUNT_ACCESS_TOKEN, account.accessToken)
+                            putExtra(GameActivity.EXTRA_ACCOUNT_XUID, account.xuid)
                             putExtra(GameActivity.EXTRA_MC_DIR, dir)
                             putExtra(GameActivity.EXTRA_VERSION_ID, versionId)
                             putExtra(GameActivity.EXTRA_MEMORY_MB, settings.maxMemoryMb)
@@ -178,22 +184,25 @@ class MainActivity : ComponentActivity() {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun LauncherShell(
-    initialUsername: String,
     initialMcDir: String,
     initialSelectedVersion: String?,
     legacyDefaultMemoryMb: Int,
     resumeTick: Int,
     hasStoragePermission: () -> Boolean,
     onRequestStoragePermission: () -> Unit,
-    onSavePrefs: (String, String, String?) -> Unit,
+    onSavePrefs: (String, String?) -> Unit,
     onOpenControlEditor: () -> Unit,
-    onLaunch: (String, String, String, InstanceSettings) -> Unit
+    onLaunch: (LauncherAccount, String, String, InstanceSettings) -> Unit
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val scope = rememberCoroutineScope()
 
     var activeTab by remember { mutableIntStateOf(0) } // 0=主页, 1=下载, 2=设置
-    var username by remember { mutableStateOf(initialUsername) }
+    var accountState by remember { mutableStateOf(AccountStore.load(context.filesDir)) }
+    var authJob by remember { mutableStateOf<Job?>(null) }
+    var authInProgressMessage by remember { mutableStateOf<String?>(null) }
+    var authErrorMessage by remember { mutableStateOf<String?>(null) }
+    var isLaunching by remember { mutableStateOf(false) }
     var mcDir by remember { mutableStateOf(initialMcDir) }
     var versions by remember { mutableStateOf<List<InstalledVersion>>(emptyList()) }
     var selectedVersionId by remember { mutableStateOf(initialSelectedVersion) }
@@ -285,7 +294,7 @@ private fun LauncherShell(
             downloadResultMessage = "请先授予存储权限后再下载"
             return
         }
-        onSavePrefs(username.trim(), mcDir.trim(), selectedVersionId)
+        onSavePrefs(mcDir.trim(), selectedVersionId)
         val displayTarget = buildString {
             append(instanceName)
             when {
@@ -324,7 +333,7 @@ private fun LauncherShell(
                 runCatching { InstanceSettingsStore.save(targetDir, installedId, initialSettings) }
                 scan()
                 selectedVersionId = installedId
-                onSavePrefs(username.trim(), mcDir.trim(), installedId)
+                onSavePrefs(mcDir.trim(), installedId)
                 downloadResultMessage = "安装完成：$installedId"
             } catch (_: CancellationException) {
                 downloadResultMessage = "已取消安装 $displayTarget"
@@ -480,7 +489,7 @@ private fun LauncherShell(
                 if (result.isSuccess) {
                     if (selectedVersionId == oldId) {
                         selectedVersionId = newId
-                        onSavePrefs(username.trim(), mcDir.trim(), newId)
+                        onSavePrefs(mcDir.trim(), newId)
                     }
                     editingInstanceId = newId
                     scan()
@@ -498,7 +507,7 @@ private fun LauncherShell(
                     editingInstanceId = null
                     instanceStatusMessage = null
                     scan()
-                    onSavePrefs(username.trim(), mcDir.trim(), selectedVersionId)
+                    onSavePrefs(mcDir.trim(), selectedVersionId)
                 }
                 result
             },
@@ -562,7 +571,8 @@ private fun LauncherShell(
         when (activeTab) {
             0 -> HomeTab(
                 modifier = contentMod,
-                username = username,
+                activeAccount = accountState.activeAccount,
+                isLaunching = isLaunching,
                 vkCaps = vkCaps,
                 runtimeStatus = runtimeStatus,
                 runtimeReady = runtimeReady,
@@ -573,7 +583,7 @@ private fun LauncherShell(
                 defaultMemoryMb = legacyDefaultMemoryMb,
                 onSelectVersion = { id ->
                     selectedVersionId = id
-                    onSavePrefs(username.trim(), mcDir.trim(), id)
+                    onSavePrefs(mcDir.trim(), id)
                 },
                 onOpenInstanceSettings = { id ->
                     instanceStatusMessage = null
@@ -587,12 +597,47 @@ private fun LauncherShell(
                 onGoToDownload = { activeTab = 1 },
                 onGoToSettings = { activeTab = 2 },
                 onLaunchClick = {
+                    if (isLaunching) return@HomeTab
                     val ver = selectedVersionId ?: return@HomeTab
                     val dir = mcDir.trim()
                     val settings = instanceSettingsMap[ver]
                         ?: InstanceSettingsStore.load(File(dir), ver, legacyDefaultMemoryMb)
-                    onSavePrefs(username.trim(), dir, ver)
-                    onLaunch(username.trim(), dir, ver, settings)
+                    onSavePrefs(dir, ver)
+
+                    val currentAcc = accountState.activeAccount
+                    if (currentAcc.needsRefresh()) {
+                        if (BuildConfig.MSA_CLIENT_ID.isBlank()) {
+                            authErrorMessage = "正版令牌已过期，且尚未配置 mcl.msa.clientId，无法刷新令牌"
+                            activeTab = 2
+                            return@HomeTab
+                        }
+                        isLaunching = true
+                        scope.launch {
+                            try {
+                                val refreshed = MicrosoftAuthClient.refreshMicrosoftAccount(
+                                    clientId = BuildConfig.MSA_CLIENT_ID,
+                                    account = currentAcc
+                                )
+                                val saved = withContext(Dispatchers.IO) {
+                                    AccountStore.save(
+                                        context.filesDir,
+                                        AccountStore.upsertMicrosoftAccount(accountState, refreshed)
+                                    )
+                                }
+                                accountState = saved
+                                onLaunch(refreshed, dir, ver, settings)
+                            } catch (ce: CancellationException) {
+                                throw ce
+                            } catch (t: Throwable) {
+                                authErrorMessage = "刷新微软正版令牌失败：${t.message}，请重新登录"
+                                activeTab = 2
+                            } finally {
+                                isLaunching = false
+                            }
+                        }
+                    } else {
+                        onLaunch(currentAcc, dir, ver, settings)
+                    }
                 }
             )
             1 -> DownloadTab(
@@ -617,8 +662,76 @@ private fun LauncherShell(
             )
             else -> SettingsTab(
                 modifier = contentMod,
-                username = username,
-                onUsernameChange = { username = it },
+                accountState = accountState,
+                authInProgressMessage = authInProgressMessage,
+                authErrorMessage = authErrorMessage,
+                onClearAuthError = { authErrorMessage = null },
+                onStartMicrosoftLogin = {
+                    if (authJob?.isActive == true) return@SettingsTab
+                    if (BuildConfig.MSA_CLIENT_ID.isBlank()) {
+                        authErrorMessage = "尚未配置微软 Azure Client ID。\n\n请在 local.properties 或 gradle.properties 中添加：\nmcl.msa.clientId=你的应用ID\n后重新编译安装。"
+                        return@SettingsTab
+                    }
+                    authErrorMessage = null
+                    authInProgressMessage = "正在启动本地回调服务..."
+                    authJob = scope.launch {
+                        try {
+                            val msAccount = MicrosoftOAuthLoopback.signIn(
+                                context = context,
+                                clientId = BuildConfig.MSA_CLIENT_ID,
+                                onStage = { stage -> authInProgressMessage = stage }
+                            )
+                            val updated = withContext(Dispatchers.IO) {
+                                AccountStore.save(
+                                    context.filesDir,
+                                    AccountStore.upsertMicrosoftAccount(accountState, msAccount)
+                                )
+                            }
+                            accountState = updated
+                        } catch (_: CancellationException) {
+                            // User cancelled sign-in
+                        } catch (t: Throwable) {
+                            authErrorMessage = t.message ?: "微软正版登录失败"
+                        } finally {
+                            authInProgressMessage = null
+                            authJob = null
+                        }
+                    }
+                },
+                onCancelMicrosoftLogin = {
+                    authJob?.cancel()
+                    authInProgressMessage = null
+                },
+                onSelectAccount = { id ->
+                    runCatching {
+                        val updated = AccountStore.save(
+                            context.filesDir,
+                            AccountStore.selectAccount(accountState, id)
+                        )
+                        accountState = updated
+                    }.onFailure { e ->
+                        authErrorMessage = e.message
+                    }
+                },
+                onAddOfflineAccount = { draftName ->
+                    runCatching {
+                        val updated = AccountStore.save(
+                            context.filesDir,
+                            AccountStore.addOfflineAccount(accountState, draftName)
+                        )
+                        accountState = updated
+                        null
+                    }.getOrElse { e ->
+                        e.message ?: "添加离线账号失败"
+                    }
+                },
+                onRemoveAccount = { id ->
+                    val updated = AccountStore.save(
+                        context.filesDir,
+                        AccountStore.removeAccount(accountState, id)
+                    )
+                    accountState = updated
+                },
                 mcDir = mcDir,
                 onMcDirChange = { mcDir = it },
                 storageGranted = storageGranted,
@@ -629,7 +742,7 @@ private fun LauncherShell(
                 },
                 onOpenControlEditor = onOpenControlEditor,
                 onSaveNow = {
-                    onSavePrefs(username.trim(), mcDir.trim(), selectedVersionId)
+                    onSavePrefs(mcDir.trim(), selectedVersionId)
                     scan()
                 }
             )

@@ -4,13 +4,62 @@ import kotlinx.serialization.Serializable
 import java.nio.charset.StandardCharsets
 import java.util.UUID
 
-data class OfflineAccount(
-    val username: String
+@Serializable
+enum class AccountType {
+    DEMO,
+    MICROSOFT,
+    OFFLINE
+}
+
+@Serializable
+data class LauncherAccount(
+    val id: String,
+    val type: AccountType,
+    val username: String,
+    val uuidNoDash: String,
+    val accessToken: String = "0",
+    val refreshToken: String = "",
+    val xuid: String = "0",
+    val expiresAtEpochSec: Long = 0L
 ) {
-    val uuidNoDash: String
-        get() = UUID.nameUUIDFromBytes("OfflinePlayer:$username".toByteArray(StandardCharsets.UTF_8))
-            .toString()
-            .replace("-", "")
+    val isDemo: Boolean
+        get() = type == AccountType.DEMO
+
+    val isMicrosoft: Boolean
+        get() = type == AccountType.MICROSOFT
+
+    val userType: String
+        get() = if (type == AccountType.MICROSOFT) "msa" else "legacy"
+
+    fun needsRefresh(nowEpochSec: Long = System.currentTimeMillis() / 1000L): Boolean =
+        type == AccountType.MICROSOFT && refreshToken.isNotBlank() && nowEpochSec + 300L >= expiresAtEpochSec
+
+    companion object {
+        const val DEMO_ACCOUNT_ID = "demo"
+
+        fun demoAccount(): LauncherAccount = LauncherAccount(
+            id = DEMO_ACCOUNT_ID,
+            type = AccountType.DEMO,
+            username = "Player",
+            uuidNoDash = offlineUuidNoDash("Player")
+        )
+
+        fun offlineAccount(username: String): LauncherAccount {
+            val clean = username.trim()
+            val uuid = offlineUuidNoDash(clean)
+            return LauncherAccount(
+                id = "offline:$uuid",
+                type = AccountType.OFFLINE,
+                username = clean,
+                uuidNoDash = uuid
+            )
+        }
+
+        fun offlineUuidNoDash(username: String): String =
+            UUID.nameUUIDFromBytes("OfflinePlayer:$username".toByteArray(StandardCharsets.UTF_8))
+                .toString()
+                .replace("-", "")
+    }
 }
 
 data class InstalledVersion(
@@ -60,7 +109,7 @@ data class InstanceSettings(
 data class LaunchRequest(
     val minecraftDir: String,
     val versionId: String,
-    val account: OfflineAccount,
+    val account: LauncherAccount,
     val maxMemoryMb: Int = 2048,
     val minMemoryMb: Int = 256,
     val width: Int = 1280,
