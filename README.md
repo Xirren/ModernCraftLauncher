@@ -1,6 +1,8 @@
-# ModernCraftLauncher
-
-面向现代高版本 Minecraft 的轻量级 Android 启动器，基于 **OpenJDK 25 + LWJGL 3.4.3 + SDL3 + Vulkan** 纯原生运行时，采用 **Jetpack Compose (Material 3)** 构建界面。
+<div align="center">
+  <img src="assets/logo.svg" alt="ModernCraftLauncher Logo" width="120" height="120" />
+  <h1>ModernCraftLauncher</h1>
+  <p>面向现代高版本 Minecraft 的轻量级 Android 启动器，基于 <strong>OpenJDK 25 + LWJGL 3.4.3 + SDL3 + Vulkan</strong> 纯原生运行时，采用 <strong>Jetpack Compose (Material 3)</strong> 构建界面。</p>
+</div>
 
 ## 模块结构
 

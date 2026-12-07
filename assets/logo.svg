@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img" aria-label="ModernCraftLauncher Logo">
+  <defs>
+    <linearGradient id="mcl-bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#19202E" />
+      <stop offset="100%" stop-color="#111620" />
+    </linearGradient>
+    <linearGradient id="mcl-border" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#BFD7FF" stop-opacity="0.22" />
+      <stop offset="100%" stop-color="#3B6FD8" stop-opacity="0.14" />
+    </linearGradient>
+  </defs>
+
+  <!-- Rounded square badge matching Android adaptive icon background -->
+  <rect x="2" y="2" width="124" height="124" rx="28" fill="url(#mcl-bg)" stroke="url(#mcl-border)" stroke-width="1.5" />
+
+  <!-- Minimalist 3-facet split isometric voxel cube (from ic_launcher_foreground.xml) -->
+  <g transform="translate(64 64.5) scale(1.7) translate(-54 -54)">
+    <!-- Top facet (brightest tonal plane) -->
+    <path fill="#BFD7FF" d="M54,28 L75.2,40.2 L54,52.4 L32.8,40.2 Z" />
+
+    <!-- Left facet (mid tonal plane) -->
+    <path fill="#6B9BFF" d="M31.2,42.8 L52.4,55 L52.4,79.4 L31.2,67.2 Z" />
+
+    <!-- Right facet (deep tonal plane) -->
+    <path fill="#3B6FD8" d="M76.8,42.8 L55.6,55 L55.6,79.4 L76.8,67.2 Z" />
+
+    <!-- Subtle top-face inner prism cutout for distinctive MCL mark -->
+    <path fill="#141923" d="M54,35.6 L62.6,40.2 L54,44.8 L45.4,40.2 Z" />
+  </g>
+</svg>
