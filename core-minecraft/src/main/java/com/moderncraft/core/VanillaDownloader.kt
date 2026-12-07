@@ -110,7 +110,8 @@ object VanillaDownloader {
         mirror: DownloadMirror,
         onProgress: (DownloadProgress) -> Unit
     ): JsonObject = withContext(Dispatchers.IO) {
-        val versionDir = File(minecraftDir, "versions/$instanceId").apply { mkdirs() }
+        require(InstanceManager.isValidInstanceName(instanceId)) { "实例名称不合法: $instanceId" }
+        val versionDir = CoreFileUtils.resolveSafeChild(File(minecraftDir, "versions"), instanceId).apply { mkdirs() }
         val versionJsonFile = File(versionDir, "$instanceId.json")
         val versionJarFile = File(versionDir, "$instanceId.jar")
         val librariesDir = File(minecraftDir, "libraries").apply { mkdirs() }
@@ -137,7 +138,7 @@ object VanillaDownloader {
             ?: error("版本 ${version.id} 缺少 assetIndex.url")
 
         onProgress(DownloadProgress("正在获取资源索引 $assetIndexId.json...", 0, 1, 0L, "$assetIndexId.json"))
-        val assetIndexFile = File(indexesDir, "$assetIndexId.json")
+        val assetIndexFile = CoreFileUtils.resolveSafeChild(indexesDir, "$assetIndexId.json")
         val assetIndexText = httpGetWithFallback(
             primary = rewriteUrl(assetIndexUrl, mirror),
             fallback = if (mirror == DownloadMirror.BMCLAPI) assetIndexUrl else null
@@ -188,7 +189,7 @@ object VanillaDownloader {
             tasks += DownloadTask(
                 url = rewriteUrl(url, mirror),
                 fallbackUrl = if (mirror == DownloadMirror.BMCLAPI) url else null,
-                targetFile = File(librariesDir, path),
+                targetFile = CoreFileUtils.resolveSafeChild(librariesDir, path),
                 sha1 = artifact["sha1"]?.jsonPrimitive?.contentOrNull,
                 expectedSize = artifact["size"]?.jsonPrimitive?.longOrNull,
                 label = path.substringAfterLast('/')
@@ -213,7 +214,7 @@ object VanillaDownloader {
             tasks += DownloadTask(
                 url = primaryAssetUrl,
                 fallbackUrl = if (mirror == DownloadMirror.BMCLAPI) officialAssetUrl else null,
-                targetFile = File(objectsDir, "$prefix/$hash"),
+                targetFile = CoreFileUtils.resolveSafeChild(objectsDir, "$prefix/$hash"),
                 sha1 = hash,
                 expectedSize = obj["size"]?.jsonPrimitive?.longOrNull,
                 label = assetName.substringAfterLast('/')
@@ -396,6 +397,7 @@ object VanillaDownloader {
             if (code !in 200..299) {
                 throw IllegalStateException("HTTP $code")
             }
+            val contentLength = conn.contentLengthLong
             CoreFileUtils.writeFileAtomically(target) { tmpFile ->
                 val md = if (!expectedSha1.isNullOrBlank()) MessageDigest.getInstance("SHA-1") else null
                 val buf = ByteArray(32 * 1024)
@@ -405,7 +407,8 @@ object VanillaDownloader {
                         while (true) {
                             currentCoroutineContext().ensureActive()
                             val n = input.read(buf)
-                            if (n <= 0) break
+                            if (n < 0) break
+                            if (n == 0) continue
                             out.write(buf, 0, n)
                             md?.update(buf, 0, n)
                             written += n
@@ -415,6 +418,12 @@ object VanillaDownloader {
                 }
                 if (expectedSize != null && written != expectedSize) {
                     throw IllegalStateException("大小不匹配 ($written != $expectedSize)")
+                }
+                if (expectedSize == null && contentLength > 0L && written != contentLength) {
+                    throw IllegalStateException("下载不完整 ($written != $contentLength)")
+                }
+                if (written == 0L && (expectedSize == null || expectedSize > 0L)) {
+                    throw IllegalStateException("下载内容为空")
                 }
                 if (md != null) {
                     val actual = md.digest().joinToString("") { "%02x".format(it) }

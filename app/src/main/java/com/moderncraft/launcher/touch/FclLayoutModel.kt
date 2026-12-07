@@ -67,7 +67,26 @@ data class FclControllerLayout(
         text: String = "新按钮",
         keycode: Int = 57
     ): FclButton {
-        val targetGroup = groups.firstOrNull { it.name != "_SPECIAL" } ?: groups.first()
+        val viewGroups = rawJson.optJSONArray("viewGroups")
+            ?: JSONArray().also { rawJson.put("viewGroups", it) }
+        val targetGroup = groups.firstOrNull { it.name != "_SPECIAL" }
+            ?: groups.firstOrNull()
+            ?: FclViewGroup(
+                id = java.util.UUID.randomUUID().toString(),
+                name = "Default",
+                visible = true,
+                buttons = mutableListOf()
+            ).also { created ->
+                groups += created
+                viewGroups.put(
+                    JSONObject().apply {
+                        put("id", created.id)
+                        put("name", created.name)
+                        put("visibility", "VISIBLE")
+                        put("viewData", JSONObject().put("buttonList", JSONArray()))
+                    }
+                )
+            }
         val id = java.util.UUID.randomUUID().toString()
         val styleName = styles.keys.firstOrNull { !it.contains("menu", ignoreCase = true) }
             ?: styles.keys.firstOrNull()
@@ -92,7 +111,6 @@ data class FclControllerLayout(
         )
         targetGroup.buttons += btn
 
-        val viewGroups = rawJson.optJSONArray("viewGroups") ?: JSONArray()
         for (i in 0 until viewGroups.length()) {
             val gObj = viewGroups.getJSONObject(i)
             if (gObj.optString("id") == targetGroup.id) {

@@ -116,12 +116,30 @@ static void *logger_thread(void *arg) {
     }
 }
 
+static pthread_once_t s_detach_key_once = PTHREAD_ONCE_INIT;
+static pthread_key_t s_detach_key;
+
+static void detach_thread_destructor(void *arg) {
+    JavaVM *jvm = (JavaVM *) arg;
+    if (jvm != NULL) {
+        (*jvm)->DetachCurrentThread(jvm);
+    }
+}
+
+static void create_detach_key(void) {
+    pthread_key_create(&s_detach_key, detach_thread_destructor);
+}
+
 JNIEnv *mcl_get_attached_env(JavaVM *jvm) {
     if (jvm == NULL) return NULL;
     JNIEnv *env = NULL;
     jint res = (*jvm)->GetEnv(jvm, (void **) &env, JNI_VERSION_1_6);
     if (res == JNI_EDETACHED) {
         res = (*jvm)->AttachCurrentThread(jvm, &env, NULL);
+        if (res == JNI_OK) {
+            pthread_once(&s_detach_key_once, create_detach_key);
+            pthread_setspecific(s_detach_key, jvm);
+        }
     }
     return (res == JNI_OK) ? env : NULL;
 }

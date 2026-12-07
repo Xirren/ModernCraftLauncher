@@ -321,19 +321,23 @@ class TouchOverlayView(
                             uiHandler.removeCallbacks(longPressRunnable)
                         }
 
-                        if (SdlBridge.isRelativeMouseMode()) {
-                            SdlBridge.sendMouseMove(dx * 1.2f, dy * 1.2f, true)
-                        } else if (forceTouchMouseMode) {
-                            if (cursorX < 0f || cursorY < 0f) {
-                                cursorX = width / 2f
-                                cursorY = height / 2f
+                        when (touchpadDownMode) {
+                            TouchpadMode.RELATIVE -> {
+                                SdlBridge.sendMouseMove(dx * 1.2f, dy * 1.2f, true)
                             }
-                            cursorX = (cursorX + dx * 1.3f).coerceIn(0f, width.toFloat())
-                            cursorY = (cursorY + dy * 1.3f).coerceIn(0f, height.toFloat())
-                            SdlBridge.sendMouseMove(cursorX, cursorY, false)
-                            invalidate()
-                        } else {
-                            SdlBridge.sendMouseMove(x, y, false)
+                            TouchpadMode.VIRTUAL_CURSOR -> {
+                                if (cursorX < 0f || cursorY < 0f) {
+                                    cursorX = width / 2f
+                                    cursorY = height / 2f
+                                }
+                                cursorX = (cursorX + dx * 1.3f).coerceIn(0f, width.toFloat())
+                                cursorY = (cursorY + dy * 1.3f).coerceIn(0f, height.toFloat())
+                                SdlBridge.sendMouseMove(cursorX, cursorY, false)
+                                invalidate()
+                            }
+                            TouchpadMode.DIRECT_ABSOLUTE, null -> {
+                                SdlBridge.sendMouseMove(x, y, false)
+                            }
                         }
                     }
                 }
@@ -355,9 +359,9 @@ class TouchOverlayView(
                             } else if (!touchpadMoved) {
                                 // Short tap in-game = right click (use / place block)
                                 SdlBridge.sendMouseButton(MotionEvent.BUTTON_SECONDARY, true, 0f, 0f, true)
-                                uiHandler.postDelayed({
+                                scheduleDelayedRelease(40L) {
                                     SdlBridge.sendMouseButton(MotionEvent.BUTTON_SECONDARY, false, 0f, 0f, true)
-                                }, 40L)
+                                }
                             }
                         }
                         TouchpadMode.VIRTUAL_CURSOR -> {
@@ -366,9 +370,9 @@ class TouchOverlayView(
                                 val cx = if (cursorX >= 0f) cursorX else width / 2f
                                 val cy = if (cursorY >= 0f) cursorY else height / 2f
                                 SdlBridge.sendMouseButton(MotionEvent.BUTTON_PRIMARY, true, cx, cy, false)
-                                uiHandler.postDelayed({
+                                scheduleDelayedRelease(40L) {
                                     SdlBridge.sendMouseButton(MotionEvent.BUTTON_PRIMARY, false, cx, cy, false)
-                                }, 40L)
+                                }
                             }
                         }
                         TouchpadMode.DIRECT_ABSOLUTE, null -> {
@@ -388,7 +392,26 @@ class TouchOverlayView(
         return true
     }
 
+    private val pendingReleaseRunnables = mutableListOf<Runnable>()
+
+    private fun scheduleDelayedRelease(delayMs: Long, action: () -> Unit) {
+        lateinit var runnable: Runnable
+        runnable = Runnable {
+            pendingReleaseRunnables.remove(runnable)
+            action()
+        }
+        pendingReleaseRunnables += runnable
+        uiHandler.postDelayed(runnable, delayMs)
+    }
+
     fun releaseAllInputs() {
+        uiHandler.removeCallbacks(longPressRunnable)
+        val pending = pendingReleaseRunnables.toList()
+        pendingReleaseRunnables.clear()
+        for (r in pending) {
+            uiHandler.removeCallbacks(r)
+            r.run()
+        }
         uiHandler.removeCallbacksAndMessages(null)
         releaseAllButtons()
         if (touchpadPointerId != MotionEvent.INVALID_POINTER_ID) {
@@ -520,9 +543,9 @@ class TouchOverlayView(
         }
         if (btn.clickEvent.outputKeycodes.isNotEmpty()) {
             dispatchCodes(btn.clickEvent.outputKeycodes, true)
-            uiHandler.postDelayed({
+            scheduleDelayedRelease(40L) {
                 dispatchCodes(btn.clickEvent.outputKeycodes, false)
-            }, 40L)
+            }
         }
         if (btn.clickEvent.bindViewGroups.isNotEmpty()) {
             toggleBoundGroups(btn.clickEvent.bindViewGroups)

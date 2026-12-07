@@ -136,6 +136,7 @@ object JvmRunner {
     ): Int {
         bridge.nativeRedirectStdio()
         bridge.nativeSetupExitTrap()
+        RuntimeBridge.nativeInitializeHooks()
 
         val javaLibDir = File(javaHome, "lib")
         val jvmLibDir = if (File(javaLibDir, "server/libjvm.so").exists()) {

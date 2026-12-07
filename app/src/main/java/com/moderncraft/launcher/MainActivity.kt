@@ -81,9 +81,6 @@ class MainActivity : ComponentActivity() {
             statusBarStyle = SystemBarStyle.auto(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.auto(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
         )
-        if (isGameProcessRunning()) {
-            bringGameToFront()
-        }
         val prefs = getSharedPreferences("mcl_prefs", Context.MODE_PRIVATE)
         val defaultMcDir = "/sdcard/MCL/.minecraft"
 
@@ -135,9 +132,13 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun isGameProcessRunning(): Boolean {
+        val pidFile = File(cacheDir, GameActivity.ACTIVE_PID_FILE)
+        val activePid = runCatching { pidFile.takeIf { it.isFile }?.readText()?.trim()?.toIntOrNull() }
+            .getOrNull() ?: return false
+        if (activePid <= 0) return false
         val am = getSystemService(Context.ACTIVITY_SERVICE) as? android.app.ActivityManager ?: return false
         val gameProcess = "$packageName:game"
-        return am.runningAppProcesses?.any { it.processName == gameProcess } == true
+        return am.runningAppProcesses?.any { it.processName == gameProcess && it.pid == activePid } == true
     }
 
     private fun bringGameToFront() {

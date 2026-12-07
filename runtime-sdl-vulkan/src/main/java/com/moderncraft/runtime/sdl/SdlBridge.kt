@@ -197,7 +197,8 @@ object SdlBridge {
             val registerTask = Runnable {
                 val activity = activityRef?.get()
                 val layout = layoutRef?.get()
-                if (SDLActivity.getSDLSurface() == null && activity != null) {
+                if (SDLActivity.getSDLSurface() == null) {
+                    if (activity == null) return@Runnable
                     SDL.initialize()
                     SDL.setContext(activity)
                     SDLActivity.externalInitialize(SDLSurface(activity), layout, surface)

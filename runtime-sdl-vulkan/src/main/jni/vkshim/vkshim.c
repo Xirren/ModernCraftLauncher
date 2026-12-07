@@ -234,36 +234,34 @@ static struct driver_mode driver_mode_of(VkPhysicalDevice physicalDevice) {
     return mode;
 }
 
-// 解析实例级真实函数指针。加载器返回的桩按传入句柄分派，对任意 VkInstance /
-// VkPhysicalDevice 均有效，故除 vkCreateInstance 外还可由任一包装入口惰性触发
-// （应用可能经 gipa(NULL, "vkCreateInstance") 拿到真加载器的创建函数，绕过本 shim）
-static void ensure_instance_procs(const void* dispatchable) {
-    if (dispatchable == NULL || atomic_load_explicit(&g_instance_procs_ready, memory_order_acquire)) return;
+// 解析实例级真实函数指针。必须传入合法的 VkInstance（由 vkCreateInstance、
+// vkGetInstanceProcAddr(instance != NULL, ...) 或 vkEnumeratePhysicalDevices 触发），
+// 绝不可传入 VkPhysicalDevice，避免加载器句柄类型混淆
+static void ensure_instance_procs(VkInstance instance) {
+    if (instance == VK_NULL_HANDLE || atomic_load_explicit(&g_instance_procs_ready, memory_order_acquire)) return;
     pthread_mutex_lock(&g_lock);
     if (!atomic_load_explicit(&g_instance_procs_ready, memory_order_relaxed)) {
         real.enumerate_physical_devices = (PFN_vkEnumeratePhysicalDevices) real_get_instance_proc_addr(
-                (VkInstance) dispatchable, "vkEnumeratePhysicalDevices");
+                instance, "vkEnumeratePhysicalDevices");
         real.enumerate_device_extension_properties = (PFN_vkEnumerateDeviceExtensionProperties)
-                real_get_instance_proc_addr((VkInstance) dispatchable, "vkEnumerateDeviceExtensionProperties");
+                real_get_instance_proc_addr(instance, "vkEnumerateDeviceExtensionProperties");
         real.get_physical_device_features = (PFN_vkGetPhysicalDeviceFeatures) real_get_instance_proc_addr(
-                (VkInstance) dispatchable, "vkGetPhysicalDeviceFeatures");
+                instance, "vkGetPhysicalDeviceFeatures");
         real.get_physical_device_features2 = (PFN_vkGetPhysicalDeviceFeatures2) real_get_instance_proc_addr(
-                (VkInstance) dispatchable, "vkGetPhysicalDeviceFeatures2");
+                instance, "vkGetPhysicalDeviceFeatures2");
         real.get_physical_device_features2_khr = (PFN_vkGetPhysicalDeviceFeatures2KHR) real_get_instance_proc_addr(
-                (VkInstance) dispatchable, "vkGetPhysicalDeviceFeatures2KHR");
+                instance, "vkGetPhysicalDeviceFeatures2KHR");
         real.get_physical_device_properties = (PFN_vkGetPhysicalDeviceProperties) real_get_instance_proc_addr(
-                (VkInstance) dispatchable, "vkGetPhysicalDeviceProperties");
+                instance, "vkGetPhysicalDeviceProperties");
         real.get_physical_device_properties2 = (PFN_vkGetPhysicalDeviceProperties2) real_get_instance_proc_addr(
-                (VkInstance) dispatchable, "vkGetPhysicalDeviceProperties2");
+                instance, "vkGetPhysicalDeviceProperties2");
         real.get_physical_device_properties2_khr = (PFN_vkGetPhysicalDeviceProperties2KHR)
-                real_get_instance_proc_addr((VkInstance) dispatchable, "vkGetPhysicalDeviceProperties2KHR");
-        real.create_device = (PFN_vkCreateDevice) real_get_instance_proc_addr((VkInstance) dispatchable,
-                                                                              "vkCreateDevice");
+                real_get_instance_proc_addr(instance, "vkGetPhysicalDeviceProperties2KHR");
+        real.create_device = (PFN_vkCreateDevice) real_get_instance_proc_addr(instance, "vkCreateDevice");
         // device 级 trampoline，按后续传入的 device 分派，全局解析一次即可
-        real.destroy_device = (PFN_vkDestroyDevice) real_get_instance_proc_addr(
-                (VkInstance) dispatchable, "vkDestroyDevice");
+        real.destroy_device = (PFN_vkDestroyDevice) real_get_instance_proc_addr(instance, "vkDestroyDevice");
         real.create_graphics_pipelines = (PFN_vkCreateGraphicsPipelines) real_get_instance_proc_addr(
-                (VkInstance) dispatchable, "vkCreateGraphicsPipelines");
+                instance, "vkCreateGraphicsPipelines");
         atomic_store_explicit(&g_instance_procs_ready, true, memory_order_release);
     }
     pthread_mutex_unlock(&g_lock);
@@ -301,11 +299,10 @@ static void __attribute__((constructor)) vkshim_init(void) {
 static VkResult shim_enumerate_device_extension_properties(VkPhysicalDevice physicalDevice, const char* pLayerName,
                                                            uint32_t* pPropertyCount,
                                                            VkExtensionProperties* pProperties) {
-    ensure_instance_procs(physicalDevice);
+    if (real.enumerate_device_extension_properties == NULL) return VK_ERROR_INITIALIZATION_FAILED;
     if (pLayerName != NULL) {
         return real.enumerate_device_extension_properties(physicalDevice, pLayerName, pPropertyCount, pProperties);
     }
-    if (real.enumerate_device_extension_properties == NULL) return VK_ERROR_INITIALIZATION_FAILED;
 
     struct driver_mode mode = driver_mode_of(physicalDevice);
     if (!mode.translate) {
@@ -351,7 +348,6 @@ static VkResult shim_enumerate_device_extension_properties(VkPhysicalDevice phys
 
 static void translate_properties2(VkPhysicalDevice physicalDevice, VkPhysicalDeviceProperties2* pProperties,
                                   PFN_vkGetPhysicalDeviceProperties2 realFn) {
-    ensure_instance_procs(physicalDevice);
     struct driver_mode mode = driver_mode_of(physicalDevice);
     if (!mode.translate || pProperties == NULL) {
         realFn(physicalDevice, pProperties);
@@ -438,7 +434,7 @@ static void shim_destroy_device(VkDevice device, const VkAllocationCallbacks* pA
 
 static VkResult shim_create_device(VkPhysicalDevice physicalDevice, const VkDeviceCreateInfo* pCreateInfo,
                                    const VkAllocationCallbacks* pAllocator, VkDevice* pDevice) {
-    ensure_instance_procs(physicalDevice);
+    if (real.create_device == NULL) return VK_ERROR_INITIALIZATION_FAILED;
     struct driver_mode mode = driver_mode_of(physicalDevice);
     if (!mode.translate && !mode.fns_emulated) {
         return real.create_device(physicalDevice, pCreateInfo, pAllocator, pDevice);
@@ -618,6 +614,7 @@ VKAPI_ATTR PFN_vkVoidFunction VKAPI_CALL vkGetInstanceProcAddr(VkInstance instan
     }
     if (strcmp(pName, "vkEnumerateInstanceVersion") == 0) return (PFN_vkVoidFunction) &vkEnumerateInstanceVersion;
     if (instance != NULL) {
+        ensure_instance_procs(instance);
         if (strcmp(pName, "vkEnumeratePhysicalDevices") == 0) {
             return (PFN_vkVoidFunction) &shim_enumerate_physical_devices;
         } else if (strcmp(pName, "vkEnumerateDeviceExtensionProperties") == 0) {
@@ -675,21 +672,18 @@ static VkResult shim_enumerate_physical_devices(VkInstance instance, uint32_t* p
 
 static void shim_get_physical_device_properties2(VkPhysicalDevice physicalDevice,
                                                  VkPhysicalDeviceProperties2* pProperties) {
-    ensure_instance_procs(physicalDevice);
     if (real.get_physical_device_properties2 == NULL) return;
     translate_properties2(physicalDevice, pProperties, real.get_physical_device_properties2);
 }
 
 static void shim_get_physical_device_properties2_khr(VkPhysicalDevice physicalDevice,
                                                      VkPhysicalDeviceProperties2* pProperties) {
-    ensure_instance_procs(physicalDevice);
     if (real.get_physical_device_properties2_khr == NULL) return;
     translate_properties2(physicalDevice, pProperties,
                           (PFN_vkGetPhysicalDeviceProperties2) real.get_physical_device_properties2_khr);
 }
 
 static void shim_get_physical_device_features(VkPhysicalDevice physicalDevice, VkPhysicalDeviceFeatures* pFeatures) {
-    ensure_instance_procs(physicalDevice);
     if (real.get_physical_device_features == NULL || pFeatures == NULL) return;
     real.get_physical_device_features(physicalDevice, pFeatures);
     if (driver_mode_of(physicalDevice).fns_emulated) {
@@ -698,7 +692,6 @@ static void shim_get_physical_device_features(VkPhysicalDevice physicalDevice, V
 }
 
 static void shim_get_physical_device_features2(VkPhysicalDevice physicalDevice, VkPhysicalDeviceFeatures2* pFeatures) {
-    ensure_instance_procs(physicalDevice);
     if (real.get_physical_device_features2 == NULL || pFeatures == NULL) return;
     real.get_physical_device_features2(physicalDevice, pFeatures);
     if (driver_mode_of(physicalDevice).fns_emulated) {
@@ -708,7 +701,6 @@ static void shim_get_physical_device_features2(VkPhysicalDevice physicalDevice, 
 
 static void shim_get_physical_device_features2_khr(VkPhysicalDevice physicalDevice,
                                                    VkPhysicalDeviceFeatures2* pFeatures) {
-    ensure_instance_procs(physicalDevice);
     if (pFeatures == NULL) return;
     if (real.get_physical_device_features2_khr != NULL) {
         real.get_physical_device_features2_khr(physicalDevice, pFeatures);

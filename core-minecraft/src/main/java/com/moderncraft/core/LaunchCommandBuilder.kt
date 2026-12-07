@@ -185,8 +185,8 @@ object LaunchCommandBuilder {
                 ?: mavenCoordsToPath(name)
 
             if (artifactPath != null) {
-                val file = File(librariesDir, artifactPath)
-                if (file.isFile) {
+                val file = runCatching { CoreFileUtils.resolveSafeChild(librariesDir, artifactPath) }.getOrNull()
+                if (file != null && file.isFile) {
                     entries += file.absolutePath
                 }
             }
@@ -213,7 +213,9 @@ object LaunchCommandBuilder {
 
     private fun loadMergedVersionJson(mcDir: File, versionId: String, depth: Int = 0): MergedVersion {
         require(depth < 8) { "Circular inheritsFrom detected for $versionId" }
-        val file = File(mcDir, "versions/$versionId/$versionId.json")
+        val versionsDir = File(mcDir, "versions")
+        val versionDir = CoreFileUtils.resolveSafeChild(versionsDir, versionId)
+        val file = File(versionDir, "$versionId.json")
         require(file.isFile) { "Version json not found: ${file.absolutePath}" }
         val obj = json.parseToJsonElement(file.readText()).jsonObject
 
@@ -229,7 +231,7 @@ object LaunchCommandBuilder {
             var assetIndexId: String? = null
             var type: String? = null
             val jvmArgs = mutableListOf<String>()
-            val gameArgs = mutableListOf<String>()
+            val modernGameArgs = mutableListOf<String>()
             var legacyMcArgs: String? = null
 
             for (patch in patches) {
@@ -239,11 +241,14 @@ object LaunchCommandBuilder {
                 patch.strOrNull("type")?.let { type = it }
                 val arguments = patch.objOrNull("arguments")
                 jvmArgs += parseArguments(arguments?.arrOrNull("jvm"))
-                gameArgs += parseArguments(arguments?.arrOrNull("game"))
+                modernGameArgs += parseArguments(arguments?.arrOrNull("game"))
                 patch.strOrNull("minecraftArguments")?.takeIf { it.isNotBlank() }?.let { legacyMcArgs = it }
             }
-            if (gameArgs.isEmpty() && !legacyMcArgs.isNullOrBlank()) {
-                gameArgs += InstanceSettingsStore.splitShellArgs(legacyMcArgs!!)
+            val gameArgs = buildList {
+                legacyMcArgs?.takeIf { it.isNotBlank() }?.let {
+                    addAll(InstanceSettingsStore.splitShellArgs(it))
+                }
+                addAll(modernGameArgs)
             }
 
             // Higher-priority patch libraries first, then deduplicate keeping newer versions

@@ -14,7 +14,7 @@ object InstanceSettingsStore {
     }
 
     fun settingsFile(minecraftDir: File, versionId: String): File =
-        File(minecraftDir, "versions/$versionId/$SETTINGS_FILE_NAME")
+        File(CoreFileUtils.resolveSafeChild(File(minecraftDir, "versions"), versionId), SETTINGS_FILE_NAME)
 
     fun load(
         minecraftDir: File,

@@ -23,7 +23,15 @@ data class RuntimePaths(
 object RuntimeInstaller {
     private val installMutex = Mutex()
 
-    private fun currentAbi(): String {
+    private fun currentAbi(context: Context): String {
+        val libDirName = File(context.applicationInfo.nativeLibraryDir).name
+        when (libDirName) {
+            "x86_64" -> return "x86_64"
+            "arm64" -> return "arm64-v8a"
+        }
+        val jreAssets = runCatching { context.assets.list("runtime/java/jre25").orEmpty() }.getOrDefault(emptyArray())
+        if ("bin-arm64.tar.xz" in jreAssets && "bin-x86_64.tar.xz" !in jreAssets) return "arm64-v8a"
+        if ("bin-x86_64.tar.xz" in jreAssets && "bin-arm64.tar.xz" !in jreAssets) return "x86_64"
         val supported = Build.SUPPORTED_ABIS.orEmpty()
         return supported.firstOrNull { it == "arm64-v8a" || it == "x86_64" } ?: "arm64-v8a"
     }
@@ -34,7 +42,7 @@ object RuntimeInstaller {
     }
 
     fun getPaths(context: Context): RuntimePaths {
-        val abi = currentAbi()
+        val abi = currentAbi(context)
         val root = context.getDir("runtime", Context.MODE_PRIVATE)
         return RuntimePaths(
             javaHome = File(root, "java/jre25"),
@@ -49,7 +57,7 @@ object RuntimeInstaller {
         onStatus: (String) -> Unit
     ): RuntimePaths = installMutex.withLock {
         withContext(Dispatchers.IO) {
-        val abi = currentAbi()
+        val abi = currentAbi(context)
         val binArch = jreBinArch(abi)
         val paths = getPaths(context)
         val assets = context.assets
@@ -110,10 +118,19 @@ object RuntimeInstaller {
                         if (entry.isDirectory) {
                             outFile.mkdirs()
                         } else if (entry.isSymbolicLink) {
-                            outFile.parentFile?.mkdirs()
-                            runCatching {
-                                android.system.Os.symlink(entry.linkName, outFile.absolutePath)
+                            val linkTarget = entry.linkName
+                            require(!linkTarget.isNullOrBlank() && !File(linkTarget).isAbsolute) {
+                                "检测到非法符号链接目标: ${entry.name} -> $linkTarget"
                             }
+                            val resolvedTarget = File(outFile.parentFile ?: baseCanonical, linkTarget).canonicalFile
+                            require(resolvedTarget.path == baseCanonical.path || resolvedTarget.path.startsWith(basePrefix)) {
+                                "检测到越界符号链接目标: ${entry.name} -> $linkTarget"
+                            }
+                            outFile.parentFile?.mkdirs()
+                            if (outFile.exists() || runCatching { android.system.Os.lstat(outFile.absolutePath) }.isSuccess) {
+                                outFile.delete()
+                            }
+                            android.system.Os.symlink(linkTarget, outFile.absolutePath)
                         } else {
                             outFile.parentFile?.mkdirs()
                             FileOutputStream(outFile).use { out ->

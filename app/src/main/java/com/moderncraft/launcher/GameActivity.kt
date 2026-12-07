@@ -46,6 +46,7 @@ class GameActivity : ComponentActivity(), TextureView.SurfaceTextureListener {
         const val EXTRA_EXTRA_JVM_ARGS = "extra_jvm_args"
         const val EXTRA_EXTRA_GAME_ARGS = "extra_game_args"
         const val EXTRA_SERVER_ADDRESS = "server_address"
+        const val ACTIVE_PID_FILE = "game_active.pid"
 
         @Volatile
         var isRunning: Boolean = false
@@ -257,8 +258,14 @@ class GameActivity : ComponentActivity(), TextureView.SurfaceTextureListener {
 
     private fun startGameJvm(width: Int, height: Int) {
         val username = intent.getStringExtra(EXTRA_USERNAME) ?: "Player"
-        val mcDir = intent.getStringExtra(EXTRA_MC_DIR) ?: return
-        val versionId = intent.getStringExtra(EXTRA_VERSION_ID) ?: return
+        val mcDir = intent.getStringExtra(EXTRA_MC_DIR)
+        val versionId = intent.getStringExtra(EXTRA_VERSION_ID)
+        if (mcDir.isNullOrBlank() || versionId.isNullOrBlank()) {
+            clearActivePidMarker()
+            finish()
+            return
+        }
+        writeActivePidMarker()
         val memoryMb = intent.getIntExtra(EXTRA_MEMORY_MB, 2048)
         val minMemoryMb = intent.getIntExtra(EXTRA_MIN_MEMORY_MB, 256)
         val versionIsolation = intent.getBooleanExtra(EXTRA_VERSION_ISOLATION, true)
@@ -343,8 +350,21 @@ class GameActivity : ComponentActivity(), TextureView.SurfaceTextureListener {
         }
     }
 
+    private fun writeActivePidMarker() {
+        runCatching {
+            File(cacheDir, ACTIVE_PID_FILE).writeText(android.os.Process.myPid().toString())
+        }
+    }
+
+    private fun clearActivePidMarker() {
+        runCatching {
+            File(cacheDir, ACTIVE_PID_FILE).delete()
+        }
+    }
+
     private fun finishAndExitProcess() {
         isRunning = false
+        clearActivePidMarker()
         closeLogWriter()
         finish()
         android.os.Process.killProcess(android.os.Process.myPid())
@@ -422,6 +442,7 @@ class GameActivity : ComponentActivity(), TextureView.SurfaceTextureListener {
 
     override fun onDestroy() {
         isRunning = false
+        clearActivePidMarker()
         uiHandler.removeCallbacks(logFlushRunnable)
         super.onDestroy()
         SdlBridge.teardown()

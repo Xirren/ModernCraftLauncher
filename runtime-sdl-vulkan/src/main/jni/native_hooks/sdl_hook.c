@@ -16,6 +16,7 @@
 #include <string.h>
 
 typedef uint32_t SDL_InitFlags;
+typedef uint64_t SDL_WindowFlags;
 typedef struct SDL_Window SDL_Window;
 
 typedef bool (*sdlInitSubSystem_t)(SDL_InitFlags);
@@ -26,7 +27,7 @@ typedef SDL_Window *(*sdlGetWindowFromEvent_t)(const void *);
 typedef SDL_Window *(*sdlGetWindowFromID_t)(uint32_t);
 typedef void *(*sdlLoadObject_t)(const char *);
 typedef void (*sdlUnloadObject_t)(void *);
-typedef SDL_Window *(*sdlCreateWindow_t)(const char *, int, int, uint32_t);
+typedef SDL_Window *(*sdlCreateWindow_t)(const char *, int, int, SDL_WindowFlags);
 typedef SDL_Window *(*sdlCreateWindowWithProperties_t)(uint32_t);
 typedef void (*sdlDestroyWindow_t)(SDL_Window *);
 typedef bool (*sdlSetWindowSize_t)(SDL_Window *, int, int);
@@ -35,6 +36,7 @@ typedef bool (*sdlStartTextInput_t)(SDL_Window *);
 typedef bool (*sdlStopTextInput_t)(SDL_Window *);
 
 static pthread_mutex_t sWindowLock = PTHREAD_MUTEX_INITIALIZER;
+static pthread_rwlock_t sWindowLifetimeLock = PTHREAD_RWLOCK_INITIALIZER;
 static SDL_Window *sLastEventWindow = NULL;
 static SDL_Window *sPrimaryWindow = NULL;
 static size_t sPrimaryWindowExtraRefs = 0;
@@ -100,19 +102,24 @@ static SDL_Window *update_or_fallback_event_window(SDL_Window *w) {
 }
 
 bool mcl_sdl_set_text_input_active(bool active) {
+    pthread_rwlock_rdlock(&sWindowLifetimeLock);
     pthread_mutex_lock(&sWindowLock);
     SDL_Window *wnd = sPrimaryWindow != NULL ? sPrimaryWindow : sLastEventWindow;
     pthread_mutex_unlock(&sWindowLock);
     if (wnd == NULL) {
+        pthread_rwlock_unlock(&sWindowLifetimeLock);
         return false;
     }
+    bool ok = false;
     if (active) {
         sdlStartTextInput_t startFn = (sdlStartTextInput_t) resolve_sdl_sym("SDL_StartTextInput");
-        return startFn != NULL && startFn(wnd);
+        ok = startFn != NULL && startFn(wnd);
     } else {
         sdlStopTextInput_t stopFn = (sdlStopTextInput_t) resolve_sdl_sym("SDL_StopTextInput");
-        return stopFn != NULL && stopFn(wnd);
+        ok = stopFn != NULL && stopFn(wnd);
     }
+    pthread_rwlock_unlock(&sWindowLifetimeLock);
+    return ok;
 }
 
 static void *resolve_shared_vulkan_handle(void) {
@@ -177,7 +184,7 @@ static bool custom_SDL_InitSubSystem(SDL_InitFlags flags) {
     return r;
 }
 
-static SDL_Window *custom_SDL_CreateWindow(const char *title, int w, int h, uint32_t flags) {
+static SDL_Window *custom_SDL_CreateWindow(const char *title, int w, int h, SDL_WindowFlags flags) {
     SDL_Window *reused = try_reuse_primary_window();
     if (reused != NULL) {
         BYTEHOOK_POP_STACK();
@@ -202,9 +209,11 @@ static SDL_Window *custom_SDL_CreateWindowWithProperties(uint32_t props) {
 }
 
 static void custom_SDL_DestroyWindow(SDL_Window *window) {
+    pthread_rwlock_wrlock(&sWindowLifetimeLock);
     if (release_primary_window(window)) {
         BYTEHOOK_CALL_PREV(custom_SDL_DestroyWindow, sdlDestroyWindow_t, window);
     }
+    pthread_rwlock_unlock(&sWindowLifetimeLock);
     BYTEHOOK_POP_STACK();
 }
 
@@ -321,7 +330,7 @@ static bool proxy_SDL_InitSubSystem(SDL_InitFlags flags) {
     return res;
 }
 
-static SDL_Window *proxy_SDL_CreateWindow(const char *title, int w, int h, uint32_t flags) {
+static SDL_Window *proxy_SDL_CreateWindow(const char *title, int w, int h, SDL_WindowFlags flags) {
     SDL_Window *reused = try_reuse_primary_window();
     if (reused != NULL) return reused;
     sdlCreateWindow_t fn = atomic_load(&realSdlCreateWindow);
@@ -340,10 +349,12 @@ static SDL_Window *proxy_SDL_CreateWindowWithProperties(uint32_t props) {
 }
 
 static void proxy_SDL_DestroyWindow(SDL_Window *window) {
+    pthread_rwlock_wrlock(&sWindowLifetimeLock);
     if (release_primary_window(window)) {
         sdlDestroyWindow_t fn = atomic_load(&realSdlDestroyWindow);
         if (fn) fn(window);
     }
+    pthread_rwlock_unlock(&sWindowLifetimeLock);
 }
 
 static SDL_Window *proxy_SDL_GetWindowFromEvent(const void *event) {

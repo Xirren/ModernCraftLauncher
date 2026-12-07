@@ -51,6 +51,21 @@ internal object CoreFileUtils {
             }
         }
     }
+
+    fun resolveSafeChild(baseDir: File, relativePath: String): File {
+        require(relativePath.isNotBlank() && !File(relativePath).isAbsolute) {
+            "检测到非法相对路径: $relativePath"
+        }
+        val baseCanonical = baseDir.canonicalFile
+        val target = File(baseCanonical, relativePath).canonicalFile
+        val basePrefix = baseCanonical.path.let {
+            if (it.endsWith(File.separator)) it else it + File.separator
+        }
+        require(target.path.startsWith(basePrefix)) {
+            "检测到越界路径: $relativePath"
+        }
+        return target
+    }
 }
 
 internal inline fun <T> runCatchingCancellable(block: () -> T): Result<T> {

@@ -86,7 +86,18 @@ static jint launch_jvm_internal(int argc, char **argv) {
     struct sigaction clean_sa;
     memset(&clean_sa, 0, sizeof(clean_sa));
     for (int sigid = SIGHUP; sigid < NSIG; sigid++) {
-        clean_sa.sa_handler = (sigid == SIGSEGV) ? SIG_IGN : SIG_DFL;
+        // Never touch uncatchable signals, ART/bionic internal signals, or real-time signals.
+        if (sigid == SIGKILL || sigid == SIGSTOP ||
+            sigid == SIGUSR1 || sigid == SIGUSR2 || sigid == SIGSYS
+#ifdef SIGRTMIN
+            || sigid >= SIGRTMIN
+#endif
+        ) {
+            continue;
+        }
+        // Keep SIGPIPE ignored (Android default) so broken pipes return EPIPE instead of killing the process.
+        // Reset SIGSEGV to SIG_DFL (never SIG_IGN, which is POSIX UB) so HotSpot installs its own handler cleanly.
+        clean_sa.sa_handler = (sigid == SIGPIPE) ? SIG_IGN : SIG_DFL;
         sigaction(sigid, &clean_sa, NULL);
     }
     abort_waiter_setup();

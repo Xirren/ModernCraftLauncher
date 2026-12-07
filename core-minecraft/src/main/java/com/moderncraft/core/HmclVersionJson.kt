@@ -196,8 +196,10 @@ object HmclVersionJson {
      * - Standalone vanilla JSON: wraps as a single `game` patch.
      * - Legacy `inheritsFrom` JSON: resolves parent into `game` patch (and ensures `<id>.jar` exists).
      */
-    fun resolveExistingToPatches(mcDir: File, versionId: String): List<JsonObject> {
-        val versionDir = File(mcDir, "versions/$versionId")
+    fun resolveExistingToPatches(mcDir: File, versionId: String, depth: Int = 0): List<JsonObject> {
+        require(depth < 8) { "检测到循环 inheritsFrom 继承链: $versionId" }
+        val versionsDir = File(mcDir, "versions")
+        val versionDir = CoreFileUtils.resolveSafeChild(versionsDir, versionId)
         val jsonFile = File(versionDir, "$versionId.json")
         require(jsonFile.isFile) { "未找到版本配置文件: ${jsonFile.absolutePath}" }
         val obj = compactJson.parseToJsonElement(jsonFile.readText()).jsonObject
@@ -215,36 +217,34 @@ object HmclVersionJson {
             return listOf(createGamePatch(obj, detectedMc))
         }
 
-        // Legacy inheritsFrom conversion: materialize parent jar into this instance dir if needed
-        val parentDir = File(mcDir, "versions/$inheritsFrom")
-        val parentJsonFile = File(parentDir, "$inheritsFrom.json")
-        require(parentJsonFile.isFile) { "缺少父版本配置: $inheritsFrom" }
-        val parentObj = compactJson.parseToJsonElement(parentJsonFile.readText()).jsonObject
+        // Recursively resolve multi-level inheritsFrom chains
+        val parentPatches = resolveExistingToPatches(mcDir, inheritsFrom, depth + 1)
 
-        val targetJar = File(versionDir, "$versionId.jar")
-        if (!targetJar.isFile) {
-            val parentJar = File(parentDir, "$inheritsFrom.jar")
-            if (parentJar.isFile) {
-                CoreFileUtils.copyFileAtomically(parentJar, targetJar)
+        // Materialize parent jar into root instance dir if needed
+        if (depth == 0) {
+            val targetJar = File(versionDir, "$versionId.jar")
+            if (!targetJar.isFile) {
+                val parentDir = CoreFileUtils.resolveSafeChild(versionsDir, inheritsFrom)
+                val parentJar = File(parentDir, "$inheritsFrom.jar")
+                if (parentJar.isFile) {
+                    CoreFileUtils.copyFileAtomically(parentJar, targetJar)
+                }
             }
         }
 
-        val parentPatches = parentObj.arrOrNull("patches")?.mapNotNull { it as? JsonObject }.orEmpty()
-        val gamePatch = parentPatches.firstOrNull { it.strOrNull("id") == PATCH_ID_GAME }
-            ?: createGamePatch(
-                parentObj,
-                detectGameVersionFromJar(targetJar) ?: inheritsFrom
-            )
-
-        // Preserve child as a loader patch if we recognize it
+        // Preserve child as a loader patch (Fabric, NeoForge, or generic custom child)
         val analysis = analyzeVersion(mcDir, versionDir, obj)
         val childPatch = when {
             analysis.fabricVersion != null -> createLoaderPatch(PATCH_ID_FABRIC, analysis.fabricVersion, obj)
             analysis.neoForgeVersion != null -> createLoaderPatch(PATCH_ID_NEOFORGE, analysis.neoForgeVersion, obj)
-            else -> null
+            else -> createLoaderPatch(
+                patchId = obj.strOrNull("id")?.takeIf { it.isNotBlank() } ?: versionId,
+                loaderVersion = obj.strOrNull("id") ?: versionId,
+                rawProfileJson = obj
+            )
         }
 
-        return listOfNotNull(gamePatch, childPatch)
+        return parentPatches + childPatch
     }
 
     /**
@@ -547,13 +547,14 @@ object InstanceManager {
     }
 
     fun renameInstance(mcDir: File, oldId: String, newId: String): Result<Unit> = runCatching {
+        require(isValidInstanceName(oldId)) { "原实例名称不合法" }
         require(isValidInstanceName(newId)) { "实例名称不合法" }
         require(!oldId.equals(newId, ignoreCase = true)) { "新名称与当前名称相同" }
         require(!instanceExists(mcDir, newId)) { "已存在同名实例：$newId" }
 
         val versionsDir = File(mcDir, "versions")
-        val oldDir = File(versionsDir, oldId)
-        val newDir = File(versionsDir, newId)
+        val oldDir = CoreFileUtils.resolveSafeChild(versionsDir, oldId)
+        val newDir = CoreFileUtils.resolveSafeChild(versionsDir, newId)
         require(oldDir.isDirectory) { "实例目录不存在：$oldId" }
 
         if (!oldDir.renameTo(newDir)) {

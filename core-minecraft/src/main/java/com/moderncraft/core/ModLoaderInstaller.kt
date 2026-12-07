@@ -144,6 +144,7 @@ object ModLoaderInstaller {
         mirror: DownloadMirror,
         onProgress: (DownloadProgress) -> Unit
     ) = withContext(Dispatchers.IO) {
+        require(InstanceManager.isValidInstanceName(instanceId)) { "实例名称不合法: $instanceId" }
         val existingPatches = HmclVersionJson.resolveExistingToPatches(minecraftDir, instanceId)
         val retained = existingPatches.filter {
             val pid = it["id"]?.jsonPrimitive?.contentOrNull
@@ -157,7 +158,7 @@ object ModLoaderInstaller {
             onProgress = onProgress
         )
         val mergedObj = HmclVersionJson.buildHmclVersionJson(instanceId, retained + fabricPatch)
-        val versionDir = File(minecraftDir, "versions/$instanceId")
+        val versionDir = CoreFileUtils.resolveSafeChild(File(minecraftDir, "versions"), instanceId)
         HmclVersionJson.writeVersionJson(File(versionDir, "$instanceId.json"), mergedObj)
         File(versionDir, "mods").mkdirs()
         onProgress(DownloadProgress("Fabric $loaderVersion 安装完成", 1, 1, 0L))
@@ -177,6 +178,7 @@ object ModLoaderInstaller {
         runJvm: suspend (workingDir: File, jvmArgs: List<String>, onLog: (String) -> Unit) -> Int,
         onProgress: (DownloadProgress) -> Unit
     ) = withContext(Dispatchers.IO) {
+        require(InstanceManager.isValidInstanceName(instanceId)) { "实例名称不合法: $instanceId" }
         val existingPatches = HmclVersionJson.resolveExistingToPatches(minecraftDir, instanceId)
         val gamePatch = existingPatches.firstOrNull {
             it["id"]?.jsonPrimitive?.contentOrNull == HmclVersionJson.PATCH_ID_GAME
@@ -197,7 +199,7 @@ object ModLoaderInstaller {
             onProgress = onProgress
         )
         val mergedObj = HmclVersionJson.buildHmclVersionJson(instanceId, retained + neoForgePatch)
-        val versionDir = File(minecraftDir, "versions/$instanceId")
+        val versionDir = CoreFileUtils.resolveSafeChild(File(minecraftDir, "versions"), instanceId)
         HmclVersionJson.writeVersionJson(File(versionDir, "$instanceId.json"), mergedObj)
         File(versionDir, "mods").mkdirs()
         onProgress(DownloadProgress("NeoForge ${nfVersion.version} 安装完成", 1, 1, 0L))
@@ -266,7 +268,7 @@ object ModLoaderInstaller {
             }.distinct()
             tasks += MavenDownloadItem(
                 urls = urls,
-                target = File(libsDir, relPath),
+                target = CoreFileUtils.resolveSafeChild(libsDir, relPath),
                 sha1 = sha1,
                 expectedSize = size,
                 label = relPath.substringAfterLast('/')
@@ -334,14 +336,18 @@ object ModLoaderInstaller {
         runJvm: suspend (workingDir: File, jvmArgs: List<String>, onLog: (String) -> Unit) -> Int,
         onProgress: (DownloadProgress) -> Unit
     ): JsonObject {
-        val mcJar = File(minecraftDir, "versions/$instanceId/$instanceId.jar")
+        require(InstanceManager.isValidInstanceName(instanceId)) { "实例名称不合法: $instanceId" }
+        val versionDir = CoreFileUtils.resolveSafeChild(File(minecraftDir, "versions"), instanceId)
+        val mcJar = File(versionDir, "$instanceId.jar")
         require(mcJar.isFile) { "缺少实例客户端 JAR: ${mcJar.absolutePath}" }
 
-        val workDir = File(cacheDir, "neoforge-install-${nfVersion.version}").apply {
+        val safeVer = nfVersion.version.replace(Regex("[^A-Za-z0-9._-]"), "_")
+        val uniqueSuffix = java.util.UUID.randomUUID().toString().take(8)
+        val workDir = CoreFileUtils.resolveSafeChild(cacheDir, "neoforge-install-$safeVer-$uniqueSuffix").apply {
             deleteRecursively()
             mkdirs()
         }
-        val installerFile = File(workDir, "neoforge-${nfVersion.version}-installer.jar")
+        val installerFile = File(workDir, "neoforge-$safeVer-installer.jar")
 
         try {
             // 1. Download NeoForge installer JAR (with mirror fallback)
@@ -400,26 +406,32 @@ object ModLoaderInstaller {
                         ?: mavenCoordsToPath(name)
                         ?: continue
                     if (!seenPaths.add(relPath)) continue
-                    val target = File(libsDir, relPath)
+                    val target = CoreFileUtils.resolveSafeChild(libsDir, relPath)
                     val url = artifact?.get("url")?.jsonPrimitive?.contentOrNull
                     val sha1 = artifact?.get("sha1")?.jsonPrimitive?.contentOrNull
                     val size = artifact?.get("size")?.jsonPrimitive?.longOrNull
-                    if (url.isNullOrBlank()) {
-                        if (!target.isFile) {
-                            val urls = buildList {
-                                if (mirror == DownloadMirror.BMCLAPI) add(BMCL_MAVEN + relPath)
-                                add(NEOFORGE_MAVEN_OFFICIAL + relPath)
-                                add(MAVEN_CENTRAL + relPath)
-                                if (mirror != DownloadMirror.BMCLAPI) add(BMCL_MAVEN + relPath)
-                            }.distinct()
-                            libTasks += MavenDownloadItem(
-                                urls = urls,
-                                target = target,
-                                sha1 = sha1,
-                                expectedSize = size,
-                                label = relPath.substringAfterLast('/')
-                            )
+                    val hasExplicitBlankUrl = artifact != null && url != null && url.isBlank()
+                    if (hasExplicitBlankUrl) {
+                        // NeoForge uses explicit empty `url: ""` for bundled maven/* jars (already unpacked)
+                        // or processor-generated jars (produced in step 5). Never queue a remote download;
+                        // delete any stale/corrupted existing file so processors regenerate it cleanly.
+                        if (target.isFile && !isFileValid(target, sha1, size)) {
+                            target.delete()
                         }
+                    } else if (url.isNullOrBlank()) {
+                        val urls = buildList {
+                            if (mirror == DownloadMirror.BMCLAPI) add(BMCL_MAVEN + relPath)
+                            add(NEOFORGE_MAVEN_OFFICIAL + relPath)
+                            add(MAVEN_CENTRAL + relPath)
+                            if (mirror != DownloadMirror.BMCLAPI) add(BMCL_MAVEN + relPath)
+                        }.distinct()
+                        libTasks += MavenDownloadItem(
+                            urls = urls,
+                            target = target,
+                            sha1 = sha1,
+                            expectedSize = size,
+                            label = relPath.substringAfterLast('/')
+                        )
                     } else {
                         val urls = buildList {
                             if (mirror == DownloadMirror.BMCLAPI) add(BMCL_MAVEN + relPath)
@@ -458,13 +470,13 @@ object ModLoaderInstaller {
                 for ((key, el) in dataObj) {
                     val clientVal = el.jsonObject["client"]?.jsonPrimitive?.contentOrNull ?: continue
                     vars[key] = when {
-                        clientVal.startsWith("[") && clientVal.endsWith("]") -> {
+                        clientVal.startsWith("[") && clientVal.endsWith("]") && clientVal.length >= 2 -> {
                             val coord = clientVal.substring(1, clientVal.length - 1)
                             val rel = mavenCoordsToPath(coord)
                                 ?: error("无法解析 Maven 坐标: $coord")
-                            File(libsDir, rel).absolutePath
+                            CoreFileUtils.resolveSafeChild(libsDir, rel).absolutePath
                         }
-                        clientVal.startsWith("'") && clientVal.endsWith("'") -> {
+                        clientVal.startsWith("'") && clientVal.endsWith("'") && clientVal.length >= 2 -> {
                             clientVal.substring(1, clientVal.length - 1)
                         }
                         clientVal.startsWith("/") -> {
@@ -497,7 +509,7 @@ object ModLoaderInstaller {
                 val jarCoord = proc["jar"]?.jsonPrimitive?.contentOrNull
                     ?: error("Processor 缺少 jar 字段")
                 val jarRel = mavenCoordsToPath(jarCoord) ?: error("无效的 processor jar: $jarCoord")
-                val jarFile = File(libsDir, jarRel)
+                val jarFile = CoreFileUtils.resolveSafeChild(libsDir, jarRel)
                 require(jarFile.isFile) { "缺少 processor jar: ${jarFile.absolutePath}" }
 
                 val outputsObj = proc["outputs"]?.jsonObject ?: JsonObject(emptyMap())
@@ -742,33 +754,23 @@ object ModLoaderInstaller {
     }
 
     private fun resolveToken(raw: String, vars: Map<String, String>, libsDir: File): String {
-        if (raw.startsWith("[") && raw.endsWith("]")) {
-            val coord = raw.substring(1, raw.length - 1)
-            val rel = mavenCoordsToPath(coord) ?: return raw
-            return File(libsDir, rel).absolutePath
-        }
-        if (raw.startsWith("'") && raw.endsWith("'") && raw.length >= 2) {
-            return raw.substring(1, raw.length - 1)
-        }
-        var out = raw
         val regex = Regex("\\{([A-Za-z0-9_]+)}")
-        out = regex.replace(out) { m ->
+        val expanded = regex.replace(raw) { m ->
             vars[m.groupValues[1]] ?: m.value
         }
-        return out
+        if (expanded.startsWith("[") && expanded.endsWith("]") && expanded.length >= 2) {
+            val coord = expanded.substring(1, expanded.length - 1)
+            val rel = mavenCoordsToPath(coord) ?: return expanded
+            return CoreFileUtils.resolveSafeChild(libsDir, rel).absolutePath
+        }
+        if (expanded.startsWith("'") && expanded.endsWith("'") && expanded.length >= 2) {
+            return expanded.substring(1, expanded.length - 1)
+        }
+        return expanded
     }
 
-    private fun resolveSafeChild(baseDir: File, relativePath: String): File {
-        val baseCanonical = baseDir.canonicalFile
-        val target = File(baseCanonical, relativePath).canonicalFile
-        val basePrefix = baseCanonical.path.let {
-            if (it.endsWith(File.separator)) it else it + File.separator
-        }
-        require(target.path.startsWith(basePrefix)) {
-            "检测到非法解压路径: $relativePath"
-        }
-        return target
-    }
+    private fun resolveSafeChild(baseDir: File, relativePath: String): File =
+        CoreFileUtils.resolveSafeChild(baseDir, relativePath)
 
     private fun mavenCoordsToPath(coords: String): String? {
         val extSplit = coords.split("@", limit = 2)
@@ -826,6 +828,7 @@ object ModLoaderInstaller {
             currentCoroutineContext().ensureActive()
             val code = conn.responseCode
             if (code !in 200..299) throw IllegalStateException("HTTP $code")
+            val contentLength = conn.contentLengthLong
             CoreFileUtils.writeFileAtomically(target) { tmpFile ->
                 val md = if (!expectedSha1.isNullOrBlank()) MessageDigest.getInstance("SHA-1") else null
                 val buf = ByteArray(32 * 1024)
@@ -835,7 +838,8 @@ object ModLoaderInstaller {
                         while (true) {
                             currentCoroutineContext().ensureActive()
                             val n = input.read(buf)
-                            if (n <= 0) break
+                            if (n < 0) break
+                            if (n == 0) continue
                             out.write(buf, 0, n)
                             md?.update(buf, 0, n)
                             written += n
@@ -845,6 +849,12 @@ object ModLoaderInstaller {
                 }
                 if (expectedSize != null && written != expectedSize) {
                     throw IllegalStateException("大小不匹配 ($written != $expectedSize)")
+                }
+                if (expectedSize == null && contentLength > 0L && written != contentLength) {
+                    throw IllegalStateException("下载不完整 ($written != $contentLength)")
+                }
+                if (written == 0L && (expectedSize == null || expectedSize > 0L)) {
+                    throw IllegalStateException("下载内容为空")
                 }
                 if (md != null) {
                     val actual = md.digest().joinToString("") { "%02x".format(it) }
