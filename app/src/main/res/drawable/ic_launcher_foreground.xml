@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Minimalist 3-facet split isometric voxel cube (clean negative-space seams) -->
+    <!-- Top facet (brightest tonal plane) -->
+    <path
+        android:fillColor="#FFBFD7FF"
+        android:pathData="M54,28 L75.2,40.2 L54,52.4 L32.8,40.2 Z" />
+
+    <!-- Left facet (mid tonal plane) -->
+    <path
+        android:fillColor="#FF6B9BFF"
+        android:pathData="M31.2,42.8 L52.4,55 L52.4,79.4 L31.2,67.2 Z" />
+
+    <!-- Right facet (deep tonal plane) -->
+    <path
+        android:fillColor="#FF3B6FD8"
+        android:pathData="M76.8,42.8 L55.6,55 L55.6,79.4 L76.8,67.2 Z" />
+
+    <!-- Subtle top-face inner prism cutout for distinctive MCL mark -->
+    <path
+        android:fillColor="#FF141923"
+        android:pathData="M54,35.6 L62.6,40.2 L54,44.8 L45.4,40.2 Z" />
+</vector>

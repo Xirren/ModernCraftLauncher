@@ -1,0 +1,19 @@
+#ifndef MCL_NATIVE_HOOKS_H
+#define MCL_NATIVE_HOOKS_H
+
+#include <bytehook.h>
+
+typedef bytehook_stub_t (*bytehook_hook_all_t)(
+        const char *callee_path_name,
+        const char *sym_name,
+        void *new_func,
+        bytehook_hooked_t hooked,
+        void *hooked_arg
+);
+
+void create_chmod_hooks(bytehook_hook_all_t hook_all);
+void create_sdl_hooks(bytehook_hook_all_t hook_all);
+void create_sdl_dlopen_hooks(bytehook_hook_all_t hook_all);
+void *sdlDlsymProxy(const char *symbol, void *real);
+
+#endif // MCL_NATIVE_HOOKS_H
