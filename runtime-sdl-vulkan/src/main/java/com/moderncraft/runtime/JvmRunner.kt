@@ -5,6 +5,7 @@ import android.os.Build
 import android.system.Os
 import com.oracle.dalvik.VMLauncher
 import java.io.File
+import java.util.TimeZone
 
 data class JvmLaunchConfig(
     val javaHome: File,
@@ -186,6 +187,7 @@ object JvmRunner {
             add(File(javaHome, "bin/java").absolutePath)
             add("-Djava.io.tmpdir=${context.cacheDir.absolutePath}")
             add("-Duser.home=${workingDir.absolutePath}")
+            add("-Duser.timezone=${TimeZone.getDefault().id}")
             addAll(jvmArgs)
         }
         onLog("[Installer] Launching headless JVM (${finalArgs.size} args)...")

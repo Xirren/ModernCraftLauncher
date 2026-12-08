@@ -10,6 +10,7 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import java.io.File
+import java.util.TimeZone
 
 object VersionScanner {
     private val json = Json { ignoreUnknownKeys = true }
@@ -97,6 +98,7 @@ object LaunchCommandBuilder {
         args += "-Djna.boot.library.path=${request.jnaNativesDir}"
         args += "-Djdk.lang.Process.launchMechanism=FORK"
         args += "-Duser.home=${gameDir.absolutePath}"
+        args += "-Duser.timezone=${TimeZone.getDefault().id}"
         args += "-Djava.io.tmpdir=${request.cacheDir}"
         args += "-Dorg.lwjgl.system.SharedLibraryExtractPath=${request.cacheDir}/lwjgl"
         args += "-Dminecraft.launcher.brand=ModernCraftLauncher"
