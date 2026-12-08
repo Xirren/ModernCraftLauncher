@@ -52,6 +52,7 @@ object ModLoaderInstaller {
     private const val NEOFORGE_MAVEN_OFFICIAL = "https://maven.neoforged.net/releases/"
     private const val USER_AGENT = "ModernCraftLauncher/1.0.0"
     private const val MAX_CONCURRENCY = 16
+    private val TOKEN_REGEX = Regex("\\{([A-Za-z0-9_]+)\\}")
 
     // ==================== HMCL Unified Instance Installation ====================
 
@@ -754,8 +755,7 @@ object ModLoaderInstaller {
     }
 
     private fun resolveToken(raw: String, vars: Map<String, String>, libsDir: File): String {
-        val regex = Regex("\\{([A-Za-z0-9_]+)}")
-        val expanded = regex.replace(raw) { m ->
+        val expanded = TOKEN_REGEX.replace(raw) { m ->
             vars[m.groupValues[1]] ?: m.value
         }
         if (expanded.startsWith("[") && expanded.endsWith("]") && expanded.length >= 2) {
