@@ -38,3 +38,8 @@
 - [OpenAL Soft](https://github.com/kcat/openal-soft)、[FreeType](https://freetype.org/)、[shaderc](https://github.com/google/shaderc)、[SPIRV-Cross](https://github.com/KhronosGroup/SPIRV-Cross)、[JNA](https://github.com/java-native-access/jna) — 音频、字体、着色器与本地调用组件
 - [Fabric](https://fabricmc.net/)、[NeoForge](https://neoforged.net/)、[BMCLAPI](https://bmclapidoc.bangbang93.com/) — 模组加载器与镜像下载服务
 
+## 许可证
+
+本项目基于 [GNU General Public License v3.0](LICENSE) 开源。内置及依赖的第三方开源组件许可声明见 [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md)。
+
+
