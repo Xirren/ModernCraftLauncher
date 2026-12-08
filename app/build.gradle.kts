@@ -34,8 +34,8 @@ android {
         applicationId = "com.moderncraft.launcher"
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
-        versionCode = 110
-        versionName = "1.1.0"
+        versionCode = 111
+        versionName = "1.1.1"
 
         val localProps = Properties().apply {
             val f = rootProject.file("local.properties")
