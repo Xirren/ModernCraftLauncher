@@ -61,6 +61,7 @@ import com.moderncraft.core.InstanceManager
 import com.moderncraft.core.ModLoaderInstaller
 import com.moderncraft.core.NeoForgeVersion
 import com.moderncraft.core.RemoteVersion
+import kotlinx.coroutines.CancellationException
 import java.io.File
 import java.util.Locale
 
@@ -381,17 +382,25 @@ fun InstallVersionBottomSheet(
 
     LaunchedEffect(pickerMode, fabricRefreshTick) {
         if (pickerMode == SheetPickerMode.FABRIC && fabricList == null && fabricError == null) {
-            runCatching { ModLoaderInstaller.fetchFabricLoaders(mcVersion.id) }
-                .onSuccess { list -> fabricList = list }
-                .onFailure { err -> fabricError = "获取 Fabric 列表失败: ${err.message}" }
+            try {
+                fabricList = ModLoaderInstaller.fetchFabricLoaders(mcVersion.id)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (err: Throwable) {
+                fabricError = "获取 Fabric 列表失败: ${err.message}"
+            }
         }
     }
 
     LaunchedEffect(pickerMode, neoForgeRefreshTick) {
         if (pickerMode == SheetPickerMode.NEOFORGE && neoForgeList == null && neoForgeError == null) {
-            runCatching { ModLoaderInstaller.fetchNeoForgeVersions(mcVersion.id) }
-                .onSuccess { list -> neoForgeList = list }
-                .onFailure { err -> neoForgeError = "获取 NeoForge 列表失败: ${err.message}" }
+            try {
+                neoForgeList = ModLoaderInstaller.fetchNeoForgeVersions(mcVersion.id)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (err: Throwable) {
+                neoForgeError = "获取 NeoForge 列表失败: ${err.message}"
+            }
         }
     }
 
@@ -525,13 +534,12 @@ fun InstallVersionBottomSheet(
                         }
                     )
                     LoaderPickerContainer(
+                        items = fabricList,
                         error = fabricError,
-                        loading = fabricList == null,
-                        empty = fabricList?.isEmpty() == true,
                         emptyText = "该版本暂无可用 Fabric Loader"
-                    ) {
+                    ) { items ->
                         LazyColumn(modifier = Modifier.height(260.dp)) {
-                            itemsIndexed(fabricList!!, key = { _, it -> it.version }) { _, item ->
+                            itemsIndexed(items, key = { _, it -> it.version }) { _, item ->
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -574,13 +582,12 @@ fun InstallVersionBottomSheet(
                         }
                     )
                     LoaderPickerContainer(
+                        items = neoForgeList,
                         error = neoForgeError,
-                        loading = neoForgeList == null,
-                        empty = neoForgeList?.isEmpty() == true,
                         emptyText = "该版本暂无可用 NeoForge"
-                    ) {
+                    ) { items ->
                         LazyColumn(modifier = Modifier.height(260.dp)) {
-                            itemsIndexed(neoForgeList!!, key = { _, it -> it.version }) { _, item ->
+                            itemsIndexed(items, key = { _, it -> it.version }) { _, item ->
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -712,12 +719,11 @@ private fun ComponentPickerRow(
 }
 
 @Composable
-internal fun LoaderPickerContainer(
+internal fun <T> LoaderPickerContainer(
+    items: List<T>?,
     error: String?,
-    loading: Boolean,
-    empty: Boolean,
     emptyText: String,
-    content: @Composable () -> Unit
+    content: @Composable (List<T>) -> Unit
 ) {
     val cs = MaterialTheme.colorScheme
     Surface(
@@ -728,13 +734,13 @@ internal fun LoaderPickerContainer(
         Box(modifier = Modifier.padding(14.dp)) {
             when {
                 error != null -> Text(error, color = cs.error, style = MaterialTheme.typography.bodySmall)
-                loading -> Row(verticalAlignment = Alignment.CenterVertically) {
+                items == null -> Row(verticalAlignment = Alignment.CenterVertically) {
                     CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
                     Spacer(Modifier.width(10.dp))
                     Text("正在获取列表...", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
                 }
-                empty -> Text(emptyText, style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
-                else -> content()
+                items.isEmpty() -> Text(emptyText, style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
+                else -> content(items)
             }
         }
     }

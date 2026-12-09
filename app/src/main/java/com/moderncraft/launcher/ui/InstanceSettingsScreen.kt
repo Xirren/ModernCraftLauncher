@@ -63,6 +63,7 @@ import com.moderncraft.core.InstanceManager
 import com.moderncraft.core.InstanceSettings
 import com.moderncraft.core.ModLoaderInstaller
 import com.moderncraft.core.NeoForgeVersion
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -798,16 +799,24 @@ private fun InstanceLoaderPickerSheet(
             LoaderPickerTarget.FABRIC -> {
                 fabricList = null
                 fabricError = null
-                runCatching { ModLoaderInstaller.fetchFabricLoaders(mcVersionId) }
-                    .onSuccess { fabricList = it }
-                    .onFailure { fabricError = "获取 Fabric 列表失败: ${it.message}" }
+                try {
+                    fabricList = ModLoaderInstaller.fetchFabricLoaders(mcVersionId)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (err: Throwable) {
+                    fabricError = "获取 Fabric 列表失败: ${err.message}"
+                }
             }
             LoaderPickerTarget.NEOFORGE -> {
                 neoForgeList = null
                 neoForgeError = null
-                runCatching { ModLoaderInstaller.fetchNeoForgeVersions(mcVersionId) }
-                    .onSuccess { neoForgeList = it }
-                    .onFailure { neoForgeError = "获取 NeoForge 列表失败: ${it.message}" }
+                try {
+                    neoForgeList = ModLoaderInstaller.fetchNeoForgeVersions(mcVersionId)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (err: Throwable) {
+                    neoForgeError = "获取 NeoForge 列表失败: ${err.message}"
+                }
             }
         }
     }
@@ -844,13 +853,12 @@ private fun InstanceLoaderPickerSheet(
 
             when (target) {
                 LoaderPickerTarget.FABRIC -> LoaderPickerContainer(
+                    items = fabricList,
                     error = fabricError,
-                    loading = fabricList == null,
-                    empty = fabricList?.isEmpty() == true,
                     emptyText = "该版本暂无可用 Fabric Loader"
-                ) {
+                ) { items ->
                     LazyColumn(modifier = Modifier.height(280.dp)) {
-                        itemsIndexed(fabricList!!, key = { _, it -> it.version }) { _, item ->
+                        itemsIndexed(items, key = { _, it -> it.version }) { _, item ->
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -871,13 +879,12 @@ private fun InstanceLoaderPickerSheet(
                     }
                 }
                 LoaderPickerTarget.NEOFORGE -> LoaderPickerContainer(
+                    items = neoForgeList,
                     error = neoForgeError,
-                    loading = neoForgeList == null,
-                    empty = neoForgeList?.isEmpty() == true,
                     emptyText = "该版本暂无可用 NeoForge"
-                ) {
+                ) { items ->
                     LazyColumn(modifier = Modifier.height(280.dp)) {
-                        itemsIndexed(neoForgeList!!, key = { _, it -> it.version }) { _, item ->
+                        itemsIndexed(items, key = { _, it -> it.version }) { _, item ->
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
