@@ -78,7 +78,7 @@ fun SettingsTab(
         verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {
         // Section 1: Accounts
-        SectionHeader("账号管理")
+        SectionHeader("账户管理")
 
         val displayedAccounts = buildList {
             if (!isOfflineUnlocked || accountState.accounts.isEmpty()) {
@@ -92,9 +92,9 @@ fun SettingsTab(
             val title = if (acc.isDemo) "Demo 试玩模式" else acc.username
             val subtitle = when {
                 acc.isDemo -> "默认模式 · 以 --demo 试玩启动"
-                acc.isMicrosoft -> "微软正版账号"
-                lockedOffline -> "离线账号（需先登录微软正版账号后解锁）"
-                else -> "离线账号"
+                acc.isMicrosoft -> "微软账户"
+                lockedOffline -> "离线账户（需先登录微软账户后解锁）"
+                else -> "离线账户"
             }
             PreferenceRow(
                 title = title,
@@ -107,7 +107,7 @@ fun SettingsTab(
                         if (selected) {
                             Icon(
                                 imageVector = Icons.Default.Check,
-                                contentDescription = "当前账号",
+                                contentDescription = "当前账户",
                                 tint = cs.primary,
                                 modifier = Modifier.size(18.dp)
                             )
@@ -119,7 +119,7 @@ fun SettingsTab(
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.Delete,
-                                    contentDescription = "删除账号",
+                                    contentDescription = "删除账户",
                                     tint = cs.onSurfaceVariant,
                                     modifier = Modifier.size(18.dp)
                                 )
@@ -141,19 +141,19 @@ fun SettingsTab(
                 enabled = authInProgressMessage == null,
                 modifier = Modifier.weight(1f)
             ) {
-                Text("登录微软正版")
+                Text("登录微软账户")
             }
             FilledTonalButton(
                 onClick = { showAddOfflineDialog = true },
                 enabled = isOfflineUnlocked && authInProgressMessage == null,
                 modifier = Modifier.weight(1f)
             ) {
-                Text("添加离线账号")
+                Text("添加离线账户")
             }
         }
         if (!isOfflineUnlocked) {
             Text(
-                text = "未登录正版账号时仅允许 Demo 试玩模式启动；登录一次微软正版后即永久解锁离线账号。",
+                text = "未登录微软账户时仅允许 Demo 试玩模式启动；登录一次微软账户后即永久解锁离线账户。",
                 style = MaterialTheme.typography.bodySmall,
                 color = cs.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
@@ -220,7 +220,7 @@ fun SettingsTab(
     if (authInProgressMessage != null) {
         AlertDialog(
             onDismissRequest = {},
-            title = { Text("微软正版登录") },
+            title = { Text("微软账户登录") },
             text = {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -260,7 +260,7 @@ fun SettingsTab(
         var errorText by remember { mutableStateOf<String?>(null) }
         AlertDialog(
             onDismissRequest = { showAddOfflineDialog = false },
-            title = { Text("添加离线账号") },
+            title = { Text("添加离线账户") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     OutlinedTextField(

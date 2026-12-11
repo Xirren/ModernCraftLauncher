@@ -104,9 +104,9 @@ object MicrosoftAuthClient {
         onStage: (String) -> Unit = {}
     ): LauncherAccount = withContext(Dispatchers.IO) {
         require(account.type == AccountType.MICROSOFT && account.refreshToken.isNotBlank()) {
-            "该账号不支持自动刷新，请重新登录微软正版账号"
+            "该账户不支持自动刷新，请重新登录微软账户"
         }
-        onStage("正在刷新微软正版令牌...")
+        onStage("正在刷新微软账户令牌...")
         val tokenObj = postForm(
             TOKEN_ENDPOINT,
             mapOf(
@@ -242,10 +242,10 @@ object MicrosoftAuthClient {
                 if (handleXstsError) {
                     val errObj = runCatching { json.parseToJsonElement(text).jsonObject }.getOrNull()
                     when (errObj?.longOrNull("XErr")) {
-                        2148916233L -> throw IllegalStateException("该微软账号尚未创建 Xbox 资料，请先访问 xbox.com 完成创建")
-                        2148916235L -> throw IllegalStateException("Xbox Live 在当前账号所在地区不可用")
-                        2148916236L, 2148916237L -> throw IllegalStateException("该微软账号需要先完成成人验证")
-                        2148916238L -> throw IllegalStateException("未成年人账号需先加入微软家庭组后再登录")
+                        2148916233L -> throw IllegalStateException("该微软账户尚未创建 Xbox 资料，请先访问 xbox.com 完成创建")
+                        2148916235L -> throw IllegalStateException("Xbox Live 在当前账户所在地区不可用")
+                        2148916236L, 2148916237L -> throw IllegalStateException("该微软账户需要先完成成人验证")
+                        2148916238L -> throw IllegalStateException("未成年人账户需先加入微软家庭组后再登录")
                     }
                 }
                 if (code == 403 && urlStr == MC_LOGIN_ENDPOINT) {
@@ -272,7 +272,7 @@ object MicrosoftAuthClient {
             val code = conn.responseCode
             val text = readResponseBody(conn, code)
             if (code == 404) {
-                throw IllegalStateException("该微软账号未拥有 Minecraft Java 版正版授权")
+                throw IllegalStateException("该微软账户未拥有 Minecraft Java 版正版授权")
             }
             if (code !in 200..299) {
                 throw IllegalStateException("获取 Minecraft 档案失败 (HTTP $code)")

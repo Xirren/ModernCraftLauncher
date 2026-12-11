@@ -1,8 +1,12 @@
 package com.moderncraft.launcher
 
+import android.app.Activity
 import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
+import android.os.Bundle
 import com.moderncraft.core.LauncherAccount
 import com.moderncraft.core.MicrosoftAuthClient
 import kotlinx.coroutines.CompletableDeferred
@@ -35,6 +39,20 @@ object MicrosoftOAuthLoopback {
         get() = BuildConfig.MSA_REDIRECT_HOST.ifBlank { "127.0.0.1" }
     private const val PREFERRED_PORT = 11451
     private const val TIMEOUT_MS = 3 * 60 * 1000
+    private const val REQUEST_CODE_OAUTH_CUSTOM_TAB = 0x4D43
+
+    // Standard AndroidX Browser / Chrome Custom Tabs Intent extras (no extra dependency required)
+    private const val EXTRA_CUSTOM_TABS_SESSION = "android.support.customtabs.extra.SESSION"
+    private const val EXTRA_CUSTOM_TABS_TITLE_VISIBILITY = "android.support.customtabs.extra.TITLE_VISIBILITY"
+    private const val EXTRA_CUSTOM_TABS_SHARE_STATE = "android.support.customtabs.extra.SHARE_STATE"
+    private const val EXTRA_CUSTOM_TABS_ENABLE_INSTANT_APPS = "android.support.customtabs.extra.EXTRA_ENABLE_INSTANT_APPS"
+    private const val EXTRA_INITIAL_ACTIVITY_HEIGHT_PX = "androidx.browser.customtabs.extra.INITIAL_ACTIVITY_HEIGHT_PX"
+    private const val EXTRA_ACTIVITY_HEIGHT_RESIZE_BEHAVIOR = "androidx.browser.customtabs.extra.ACTIVITY_HEIGHT_RESIZE_BEHAVIOR"
+    private const val EXTRA_TOOLBAR_CORNER_RADIUS_DP = "androidx.browser.customtabs.extra.TOOLBAR_CORNER_RADIUS_DP"
+    private const val SHOW_PAGE_TITLE = 1
+    private const val SHARE_STATE_OFF = 2
+    private const val ACTIVITY_HEIGHT_ADJUSTABLE = 1
+    private const val PARTIAL_TAB_HEIGHT_RATIO = 0.75f
 
     suspend fun signIn(
         context: Context,
@@ -81,15 +99,8 @@ object MicrosoftOAuthLoopback {
             )
 
             withContext(Dispatchers.Main) {
-                onStage("正在打开默认浏览器，请在浏览器中完成微软账号登录...")
-                val browserIntent = Intent(Intent.ACTION_VIEW, Uri.parse(authUrl)).apply {
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                }
-                try {
-                    context.startActivity(browserIntent)
-                } catch (e: Exception) {
-                    throw IllegalStateException("无法打开系统默认浏览器: ${e.message}", e)
-                }
+                onStage("正在拉起浏览器登录页，请完成微软账户登录...")
+                launchAuthBrowser(context, authUrl)
             }
 
             val authCode = waitForCallbackCode(context, server, pkce.state)
@@ -245,13 +256,67 @@ object MicrosoftOAuthLoopback {
         }
     }
 
+    private fun launchAuthBrowser(context: Context, authUrl: String) {
+        val uri = Uri.parse(authUrl)
+        val activity = context.findActivity()
+        val initialHeightPx = (getWindowHeightPx(activity ?: context) * PARTIAL_TAB_HEIGHT_RATIO)
+            .toInt()
+            .coerceAtLeast(1)
+
+        val customTabIntent = Intent(Intent.ACTION_VIEW, uri).apply {
+            val sessionBundle = Bundle().apply {
+                putBinder(EXTRA_CUSTOM_TABS_SESSION, null)
+            }
+            putExtras(sessionBundle)
+            putExtra(EXTRA_CUSTOM_TABS_TITLE_VISIBILITY, SHOW_PAGE_TITLE)
+            putExtra(EXTRA_CUSTOM_TABS_SHARE_STATE, SHARE_STATE_OFF)
+            putExtra(EXTRA_CUSTOM_TABS_ENABLE_INSTANT_APPS, true)
+            putExtra(EXTRA_INITIAL_ACTIVITY_HEIGHT_PX, initialHeightPx)
+            putExtra(EXTRA_ACTIVITY_HEIGHT_RESIZE_BEHAVIOR, ACTIVITY_HEIGHT_ADJUSTABLE)
+            putExtra(EXTRA_TOOLBAR_CORNER_RADIUS_DP, 16)
+        }
+
+        if (activity != null) {
+            try {
+                // Partial Custom Tabs requires startActivityForResult so the browser can verify caller
+                @Suppress("DEPRECATION")
+                activity.startActivityForResult(customTabIntent, REQUEST_CODE_OAUTH_CUSTOM_TAB)
+                return
+            } catch (_: Exception) {
+                // Fall through to standard ACTION_VIEW fallback below
+            }
+        }
+
+        val fallbackIntent = Intent(Intent.ACTION_VIEW, uri).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        try {
+            context.startActivity(fallbackIntent)
+        } catch (e: Exception) {
+            throw IllegalStateException("无法打开系统默认浏览器: ${e.message}", e)
+        }
+    }
+
+    private fun getWindowHeightPx(context: Context): Int {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && context is Activity) {
+            return context.windowManager.currentWindowMetrics.bounds.height()
+        }
+        return context.resources.displayMetrics.heightPixels
+    }
+
+    private tailrec fun Context.findActivity(): Activity? = when (this) {
+        is Activity -> this
+        is ContextWrapper -> baseContext.findActivity()
+        else -> null
+    }
+
     private fun bringLauncherToFront(context: Context) {
         runCatching {
             val intent = Intent(context.applicationContext, MainActivity::class.java).apply {
                 addFlags(
                     Intent.FLAG_ACTIVITY_NEW_TASK or
-                        Intent.FLAG_ACTIVITY_SINGLE_TOP or
-                        Intent.FLAG_ACTIVITY_REORDER_TO_FRONT
+                        Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                        Intent.FLAG_ACTIVITY_SINGLE_TOP
                 )
             }
             context.applicationContext.startActivity(intent)

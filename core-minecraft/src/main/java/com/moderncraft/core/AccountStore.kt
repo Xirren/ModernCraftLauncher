@@ -60,7 +60,7 @@ object AccountStore {
     }
 
     fun upsertMicrosoftAccount(state: AccountState, account: LauncherAccount): AccountState {
-        require(account.type == AccountType.MICROSOFT) { "仅支持保存微软正版账号" }
+        require(account.type == AccountType.MICROSOFT) { "仅支持保存微软账户" }
         val updated = state.accounts.filterNot { it.id == account.id } + account
         return normalize(
             state.copy(
@@ -72,7 +72,7 @@ object AccountStore {
     }
 
     fun addOfflineAccount(state: AccountState, username: String): AccountState {
-        require(state.isOfflineUnlocked) { "请先登录微软正版账号后，再添加离线账号" }
+        require(state.isOfflineUnlocked) { "请先登录微软账户后，再添加离线账户" }
         val clean = username.trim()
         require(clean.length in 3..16 && clean.all { it.isLetterOrDigit() || it == '_' }) {
             "离线用户名需为 3~16 位字母、数字或下划线"
@@ -91,7 +91,7 @@ object AccountStore {
         if (accountId == LauncherAccount.DEMO_ACCOUNT_ID) {
             return normalize(state.copy(selectedAccountId = LauncherAccount.DEMO_ACCOUNT_ID))
         }
-        require(state.isOfflineUnlocked) { "未登录微软正版账号时仅允许使用 Demo 模式" }
+        require(state.isOfflineUnlocked) { "未登录微软账户时仅允许使用 Demo 模式" }
         val target = state.accounts.firstOrNull { it.id == accountId }
             ?: return normalize(state)
         return normalize(state.copy(selectedAccountId = target.id))

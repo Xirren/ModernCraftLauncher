@@ -629,7 +629,7 @@ private fun LauncherShell(
                             } catch (ce: CancellationException) {
                                 throw ce
                             } catch (t: Throwable) {
-                                authErrorMessage = "刷新微软正版令牌失败：${t.message}，请重新登录"
+                                authErrorMessage = "刷新微软账户令牌失败：${t.message}，请重新登录"
                                 activeTab = 2
                             } finally {
                                 isLaunching = false
@@ -691,7 +691,7 @@ private fun LauncherShell(
                         } catch (_: CancellationException) {
                             // User cancelled sign-in
                         } catch (t: Throwable) {
-                            authErrorMessage = t.message ?: "微软正版登录失败"
+                            authErrorMessage = t.message ?: "微软账户登录失败"
                         } finally {
                             authInProgressMessage = null
                             authJob = null
@@ -722,7 +722,7 @@ private fun LauncherShell(
                         accountState = updated
                         null
                     }.getOrElse { e ->
-                        e.message ?: "添加离线账号失败"
+                        e.message ?: "添加离线账户失败"
                     }
                 },
                 onRemoveAccount = { id ->

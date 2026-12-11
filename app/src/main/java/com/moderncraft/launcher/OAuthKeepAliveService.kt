@@ -44,7 +44,7 @@ class OAuthKeepAliveService : Service() {
         ensureNotificationChannel()
         val notification = Notification.Builder(this, CHANNEL_ID)
             .setContentTitle("ModernCraftLauncher")
-            .setContentText("正在等待浏览器完成微软正版登录回调...")
+            .setContentText("正在等待浏览器完成微软账户登录回调...")
             .setSmallIcon(R.mipmap.ic_launcher)
             .setOngoing(true)
             .build()
@@ -79,7 +79,7 @@ class OAuthKeepAliveService : Service() {
         if (nm.getNotificationChannel(CHANNEL_ID) == null) {
             val channel = NotificationChannel(
                 CHANNEL_ID,
-                "微软正版登录",
+                "微软账户登录",
                 NotificationManager.IMPORTANCE_LOW
             ).apply {
                 description = "浏览器登录回调期间保持本地监听服务活跃"

@@ -119,8 +119,8 @@ fun HomeTab(
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     val accountBadge = when (activeAccount.type) {
                         AccountType.DEMO -> "Demo 试玩"
-                        AccountType.MICROSOFT -> "微软正版"
-                        AccountType.OFFLINE -> "离线账号"
+                        AccountType.MICROSOFT -> "微软账户"
+                        AccountType.OFFLINE -> "离线账户"
                     }
                     Text(
                         text = if (activeAccount.isDemo) "Demo 试玩模式" else activeAccount.username,
@@ -133,7 +133,7 @@ fun HomeTab(
                     val subtitle = if (!runtimeReady) {
                         runtimeStatus
                     } else if (activeAccount.isDemo) {
-                        "未登录正版 · 点击前往登录微软账号"
+                        "未登录微软账户 · 点击前往登录"
                     } else {
                         val vk = vkCaps?.versionString ?: "..."
                         if (selectedSettings != null) {
