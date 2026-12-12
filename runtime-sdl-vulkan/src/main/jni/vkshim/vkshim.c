@@ -30,6 +30,10 @@
 
 #include "log.h"
 
+#ifdef MCL_HAS_ADRENOTOOLS
+#include <adrenotools/driver.h>
+#endif
+
 #if defined(__aarch64__) || defined(__x86_64__)
 #define SYSTEM_VULKAN_LOADER_PATH "/system/lib64/libvulkan.so"
 #else
@@ -267,14 +271,66 @@ static void ensure_instance_procs(VkInstance instance) {
     pthread_mutex_unlock(&g_lock);
 }
 
-static void __attribute__((constructor)) vkshim_init(void) {
-    // 测试与诊断用：允许指定被包装的加载器路径
-    const char* overridePath = getenv("VKSHIM_LOADER_PATH");
-    const char* path = (overridePath != NULL && overridePath[0] != '\0') ? overridePath
-                                                                         : SYSTEM_VULKAN_LOADER_PATH;
-    g_loader = dlopen(path, RTLD_LAZY | RTLD_LOCAL);
-    if (g_loader == NULL && overridePath == NULL) {
-        g_loader = dlopen("libvulkan.so", RTLD_LAZY | RTLD_LOCAL);
+static pthread_once_t g_init_once = PTHREAD_ONCE_INIT;
+
+static void vkshim_init_impl(void) {
+    const char* loadedDesc = SYSTEM_VULKAN_LOADER_PATH;
+
+#ifdef MCL_HAS_ADRENOTOOLS
+    const char* driverDir = getenv("MCL_VK_DRIVER_DIR");
+    const char* driverLib = getenv("MCL_VK_DRIVER_LIB");
+    const char* hookDir = getenv("MCL_VK_HOOK_DIR");
+    const char* tmpDir = getenv("MCL_VK_TMP_DIR");
+    if (driverDir != NULL && driverDir[0] != '\0' &&
+        driverLib != NULL && driverLib[0] != '\0' &&
+        hookDir != NULL && hookDir[0] != '\0') {
+        char hookBuf[512];
+        char driverBuf[512];
+        char tmpBuf[512];
+        size_t hookLen = strlen(hookDir);
+        size_t drvLen = strlen(driverDir);
+        snprintf(hookBuf, sizeof(hookBuf), "%s%s", hookDir,
+                 (hookLen > 0 && hookDir[hookLen - 1] == '/') ? "" : "/");
+        snprintf(driverBuf, sizeof(driverBuf), "%s%s", driverDir,
+                 (drvLen > 0 && driverDir[drvLen - 1] == '/') ? "" : "/");
+        const char* tmpArg = NULL;
+        if (tmpDir != NULL && tmpDir[0] != '\0') {
+            size_t tmpLen = strlen(tmpDir);
+            snprintf(tmpBuf, sizeof(tmpBuf), "%s%s", tmpDir,
+                     (tmpLen > 0 && tmpDir[tmpLen - 1] == '/') ? "" : "/");
+            tmpArg = tmpBuf;
+        }
+        FCL_LOG("vkshim: opening AdrenoTools driver %s%s (hooks=%s)", driverBuf, driverLib, hookBuf);
+        g_loader = adrenotools_open_libvulkan(
+                RTLD_NOW,
+                ADRENOTOOLS_DRIVER_CUSTOM,
+                tmpArg,
+                hookBuf,
+                driverBuf,
+                driverLib,
+                NULL,
+                NULL);
+        if (g_loader != NULL) {
+            loadedDesc = driverLib;
+            FCL_LOG("vkshim: AdrenoTools custom driver loaded successfully");
+        } else {
+            const char* err = dlerror();
+            FCL_LOG("vkshim: adrenotools_open_libvulkan failed (dlerror=%s), falling back to system loader",
+                    err != NULL ? err : "none");
+        }
+    }
+#endif
+
+    if (g_loader == NULL) {
+        // 测试与诊断用：允许指定被包装的加载器路径
+        const char* overridePath = getenv("VKSHIM_LOADER_PATH");
+        const char* path = (overridePath != NULL && overridePath[0] != '\0') ? overridePath
+                                                                             : SYSTEM_VULKAN_LOADER_PATH;
+        loadedDesc = path;
+        g_loader = dlopen(path, RTLD_LAZY | RTLD_LOCAL);
+        if (g_loader == NULL && overridePath == NULL) {
+            g_loader = dlopen("libvulkan.so", RTLD_LAZY | RTLD_LOCAL);
+        }
     }
     if (g_loader == NULL) {
         FCL_LOG("vkshim: failed to load vulkan loader: %s", dlerror());
@@ -293,7 +349,15 @@ static void __attribute__((constructor)) vkshim_init(void) {
 
     g_ready = real_create_instance != NULL && real_get_instance_proc_addr != NULL &&
               real_enumerate_instance_extension_properties != NULL;
-    FCL_LOG("vkshim: wrapping %s, ready=%d", path, g_ready);
+    FCL_LOG("vkshim: wrapping %s, ready=%d", loadedDesc, g_ready);
+}
+
+static inline void ensure_vkshim_init(void) {
+    pthread_once(&g_init_once, vkshim_init_impl);
+}
+
+__attribute__((visibility("default"))) void vkshim_prepare(void) {
+    ensure_vkshim_init();
 }
 
 static VkResult shim_enumerate_device_extension_properties(VkPhysicalDevice physicalDevice, const char* pLayerName,
@@ -552,6 +616,7 @@ cleanup:
 
 VKAPI_ATTR VkResult VKAPI_CALL vkCreateInstance(const VkInstanceCreateInfo* pCreateInfo,
                                                 const VkAllocationCallbacks* pAllocator, VkInstance* pInstance) {
+    ensure_vkshim_init();
     if (!g_ready) return VK_ERROR_INCOMPATIBLE_DRIVER;
     VkResult result = real_create_instance(pCreateInfo, pAllocator, pInstance);
     if (result == VK_SUCCESS && pInstance != NULL) ensure_instance_procs(*pInstance);
@@ -576,22 +641,26 @@ VKAPI_ATTR VkResult VKAPI_CALL vkCreateInstance(const VkInstanceCreateInfo* pCre
 }
 
 VKAPI_ATTR void VKAPI_CALL vkDestroyInstance(VkInstance instance, const VkAllocationCallbacks* pAllocator) {
+    ensure_vkshim_init();
     if (real_destroy_instance != NULL) real_destroy_instance(instance, pAllocator);
 }
 
 VKAPI_ATTR VkResult VKAPI_CALL vkEnumerateInstanceExtensionProperties(const char* pLayerName, uint32_t* pPropertyCount,
                                                                       VkExtensionProperties* pProperties) {
+    ensure_vkshim_init();
     if (!g_ready) return VK_ERROR_INCOMPATIBLE_DRIVER;
     return real_enumerate_instance_extension_properties(pLayerName, pPropertyCount, pProperties);
 }
 
 VKAPI_ATTR VkResult VKAPI_CALL vkEnumerateInstanceLayerProperties(uint32_t* pPropertyCount,
                                                                   VkLayerProperties* pProperties) {
+    ensure_vkshim_init();
     if (!g_ready) return VK_ERROR_INCOMPATIBLE_DRIVER;
     return real_enumerate_instance_layer_properties(pPropertyCount, pProperties);
 }
 
 VKAPI_ATTR VkResult VKAPI_CALL vkEnumerateInstanceVersion(uint32_t* pApiVersion) {
+    ensure_vkshim_init();
     // 1.0 时代加载器未导出该函数，按其最高能力上报
     if (!g_ready || real_enumerate_instance_version == NULL) {
         if (pApiVersion != NULL) *pApiVersion = VK_API_VERSION_1_0;
@@ -601,6 +670,7 @@ VKAPI_ATTR VkResult VKAPI_CALL vkEnumerateInstanceVersion(uint32_t* pApiVersion)
 }
 
 VKAPI_ATTR PFN_vkVoidFunction VKAPI_CALL vkGetInstanceProcAddr(VkInstance instance, const char* pName) {
+    ensure_vkshim_init();
     if (!g_ready || pName == NULL) return NULL;
     // 全局命令一并返回包装导出：应用常经 gipa(NULL, ...) 而非 dlsym 获取它们
     if (strcmp(pName, "vkGetInstanceProcAddr") == 0) return (PFN_vkVoidFunction) &vkGetInstanceProcAddr;
@@ -641,6 +711,7 @@ VKAPI_ATTR PFN_vkVoidFunction VKAPI_CALL vkGetInstanceProcAddr(VkInstance instan
 }
 
 VKAPI_ATTR PFN_vkVoidFunction VKAPI_CALL vkGetDeviceProcAddr(VkDevice device, const char* pName) {
+    ensure_vkshim_init();
     if (!g_ready || device == NULL || pName == NULL) return NULL;
     if (strcmp(pName, "vkDestroyDevice") == 0) {
         return (PFN_vkVoidFunction) &shim_destroy_device;

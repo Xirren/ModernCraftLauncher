@@ -51,6 +51,8 @@ class GameActivity : ComponentActivity(), TextureView.SurfaceTextureListener {
         const val EXTRA_EXTRA_JVM_ARGS = "extra_jvm_args"
         const val EXTRA_EXTRA_GAME_ARGS = "extra_game_args"
         const val EXTRA_SERVER_ADDRESS = "server_address"
+        const val EXTRA_VULKAN_DRIVER = "vulkan_driver"
+        const val EXTRA_TURNIP_SYSMEM = "turnip_sysmem"
         const val ACTIVE_PID_FILE = "game_active.pid"
 
         @Volatile
@@ -295,6 +297,8 @@ class GameActivity : ComponentActivity(), TextureView.SurfaceTextureListener {
         val extraJvmArgsRaw = intent.getStringExtra(EXTRA_EXTRA_JVM_ARGS).orEmpty()
         val extraGameArgsRaw = intent.getStringExtra(EXTRA_EXTRA_GAME_ARGS).orEmpty()
         val serverAddress = intent.getStringExtra(EXTRA_SERVER_ADDRESS).orEmpty()
+        val vulkanDriverOption = VulkanDriverOption.fromId(intent.getStringExtra(EXTRA_VULKAN_DRIVER))
+        val turnipSysmem = intent.getBooleanExtra(EXTRA_TURNIP_SYSMEM, false)
 
         val extLogDir = File("/sdcard/MCL/log")
         val logFile = runCatching {
@@ -338,6 +342,20 @@ class GameActivity : ComponentActivity(), TextureView.SurfaceTextureListener {
                     extraGameArgs = InstanceSettingsStore.splitShellArgs(extraGameArgsRaw),
                     serverAddress = serverAddress
                 )
+                val preparedDriver = if (vulkanDriverOption.isCustom) {
+                    runCatching {
+                        VulkanDriverManager.prepareDriver(applicationContext, vulkanDriverOption)
+                    }.onFailure { err ->
+                        appendLog("Failed to prepare ${vulkanDriverOption.displayName}, falling back to system driver: ${err.message}\n")
+                    }.getOrNull()
+                } else {
+                    null
+                }
+                val extraEnv = buildMap {
+                    if (preparedDriver != null && vulkanDriverOption.isTurnip && turnipSysmem) {
+                        put("TU_DEBUG", "sysmem")
+                    }
+                }
                 val args = LaunchCommandBuilder.buildJvmArgs(launchReq)
                 val code = JvmRunner.launch(
                     context = applicationContext,
@@ -346,7 +364,10 @@ class GameActivity : ComponentActivity(), TextureView.SurfaceTextureListener {
                         workingDir = File(launchReq.gameDirPath),
                         lwjglNativesDir = paths.lwjglNativesDir,
                         jnaNativesDir = paths.jnaNativesDir,
-                        jvmArgs = args
+                        jvmArgs = args,
+                        customVulkanDriverDir = preparedDriver?.driverDir,
+                        customVulkanDriverLib = preparedDriver?.libraryName,
+                        extraEnv = extraEnv
                     ),
                     bridge = bridge,
                     onLog = { msg -> appendLog("$msg\n") }

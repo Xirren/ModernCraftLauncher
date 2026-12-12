@@ -24,7 +24,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -40,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import com.moderncraft.core.AccountState
 import com.moderncraft.core.AccountType
 import com.moderncraft.core.LauncherAccount
+import com.moderncraft.launcher.VulkanDriverOption
 import com.moderncraft.runtime.VulkanCapabilities
 
 @Composable
@@ -58,6 +61,10 @@ fun SettingsTab(
     onMcDirChange: (String) -> Unit,
     storageGranted: Boolean,
     vkCaps: VulkanCapabilities?,
+    vulkanDriver: VulkanDriverOption,
+    onSelectVulkanDriver: (VulkanDriverOption) -> Unit,
+    turnipSysmem: Boolean,
+    onToggleTurnipSysmem: (Boolean) -> Unit,
     onRequestStoragePermission: () -> Unit,
     onOpenControlEditor: () -> Unit,
     onSaveNow: () -> Unit
@@ -65,6 +72,7 @@ fun SettingsTab(
     val cs = MaterialTheme.colorScheme
     var showAddOfflineDialog by remember { mutableStateOf(false) }
     var showDirDialog by remember { mutableStateOf(false) }
+    var showDriverDialog by remember { mutableStateOf(false) }
 
     val activeAccount = accountState.activeAccount
     val isOfflineUnlocked = accountState.isOfflineUnlocked
@@ -197,11 +205,54 @@ fun SettingsTab(
             onClick = onOpenControlEditor
         )
 
-        // Section 4: Environment
+        // Section 4: Graphics Driver
+        SectionHeader("图形驱动")
+
+        val driverRowCount = if (vulkanDriver.isTurnip) 2 else 1
+        PreferenceRow(
+            title = "Vulkan 驱动",
+            subtitle = "${vulkanDriver.displayName} · ${vulkanDriver.subtitle}",
+            index = 0,
+            count = driverRowCount,
+            trailing = {
+                Icon(
+                    imageVector = MclIcons.ChevronRight,
+                    contentDescription = null,
+                    tint = cs.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp)
+                )
+            },
+            onClick = { showDriverDialog = true }
+        )
+        if (vulkanDriver.isTurnip) {
+            PreferenceRow(
+                title = "Turnip sysmem 模式",
+                subtitle = "禁用 GMEM（TU_DEBUG=sysmem），Adreno 830 / 710 花屏时可开启",
+                index = 1,
+                count = driverRowCount,
+                trailing = {
+                    Switch(
+                        checked = turnipSysmem,
+                        onCheckedChange = onToggleTurnipSysmem
+                    )
+                },
+                onClick = { onToggleTurnipSysmem(!turnipSysmem) }
+            )
+        }
+
+        // Section 5: Environment
         SectionHeader("运行环境")
 
+        val graphicsBackendSummary = if (vulkanDriver.isCustom) {
+            buildString {
+                append("Vulkan · ${vulkanDriver.displayName} (AdrenoTools)")
+                if (vulkanDriver.isTurnip && turnipSysmem) append(" · sysmem")
+            }
+        } else {
+            vkCaps?.let { "Vulkan ${it.versionString} · ${if (it.needsVkShim) "vkshim" else "原生直通"}" } ?: "探测中"
+        }
         val envRows = listOf(
-            "图形后端" to (vkCaps?.let { "Vulkan ${it.versionString} · ${if (it.needsVkShim) "vkshim" else "原生直通"}" } ?: "探测中"),
+            "图形后端" to graphicsBackendSummary,
             "窗口与音频" to "SDL3 3.4.22 · OpenAL 1.24.3",
             "LWJGL" to "3.4.3",
             "Java 运行时" to "OpenJDK 25"
@@ -215,6 +266,63 @@ fun SettingsTab(
                 onClick = null
             )
         }
+    }
+
+    if (showDriverDialog) {
+        AlertDialog(
+            onDismissRequest = { showDriverDialog = false },
+            title = { Text("选择 Vulkan 驱动") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        text = "内置 Turnip（高通 Adreno 6XX/7XX/8XX）与 PanVK（ARM Mali-G52 至 G720）开源 Vulkan 驱动，异常时可随时切回系统默认。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    VulkanDriverOption.entries.forEach { option ->
+                        val selected = option == vulkanDriver
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(MaterialTheme.shapes.small)
+                                .clickable {
+                                    onSelectVulkanDriver(option)
+                                    showDriverDialog = false
+                                }
+                                .padding(vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            RadioButton(
+                                selected = selected,
+                                onClick = {
+                                    onSelectVulkanDriver(option)
+                                    showDriverDialog = false
+                                }
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = option.displayName,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = cs.onSurface
+                                )
+                                Text(
+                                    text = option.subtitle,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = cs.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showDriverDialog = false }) {
+                    Text("关闭")
+                }
+            }
+        )
     }
 
     if (authInProgressMessage != null) {

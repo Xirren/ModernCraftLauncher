@@ -59,7 +59,7 @@
               "absoluteHeight": 50,
               "percentageWidth": {
                 "reference": "SCREEN_HEIGHT",
-                "size": 190
+                "size": 168
               },
               "percentageHeight": {
                 "reference": "SCREEN_HEIGHT",
@@ -135,7 +135,7 @@
               "absoluteHeight": 50,
               "percentageWidth": {
                 "reference": "SCREEN_HEIGHT",
-                "size": 190
+                "size": 168
               },
               "percentageHeight": {
                 "reference": "SCREEN_HEIGHT",
@@ -211,7 +211,7 @@
               "absoluteHeight": 50,
               "percentageWidth": {
                 "reference": "SCREEN_HEIGHT",
-                "size": 190
+                "size": 168
               },
               "percentageHeight": {
                 "reference": "SCREEN_HEIGHT",
@@ -285,7 +285,7 @@
               "absoluteHeight": 50,
               "percentageWidth": {
                 "reference": "SCREEN_HEIGHT",
-                "size": 190
+                "size": 168
               },
               "percentageHeight": {
                 "reference": "SCREEN_HEIGHT",
@@ -355,13 +355,13 @@
             "baseInfo": {
               "visibilityType": "ALWAYS",
               "xPosition": 5,
-              "yPosition": 97,
+              "yPosition": 102,
               "sizeType": "PERCENTAGE",
               "absoluteWidth": 50,
               "absoluteHeight": 50,
               "percentageWidth": {
                 "reference": "SCREEN_HEIGHT",
-                "size": 190
+                "size": 168
               },
               "percentageHeight": {
                 "reference": "SCREEN_HEIGHT",
@@ -430,18 +430,18 @@
             "style": "HY://Pojav/normal",
             "baseInfo": {
               "visibilityType": "ALWAYS",
-              "xPosition": 67,
-              "yPosition": 841,
+              "xPosition": 75,
+              "yPosition": 836,
               "sizeType": "PERCENTAGE",
               "absoluteWidth": 50,
               "absoluteHeight": 50,
               "percentageWidth": {
                 "reference": "SCREEN_HEIGHT",
-                "size": 130
+                "size": 128
               },
               "percentageHeight": {
                 "reference": "SCREEN_HEIGHT",
-                "size": 130
+                "size": 128
               }
             },
             "event": {
@@ -506,18 +506,18 @@
             "style": "HY://Pojav/normal",
             "baseInfo": {
               "visibilityType": "ALWAYS",
-              "xPosition": 67,
-              "yPosition": 691,
+              "xPosition": 75,
+              "yPosition": 682,
               "sizeType": "PERCENTAGE",
               "absoluteWidth": 50,
               "absoluteHeight": 50,
               "percentageWidth": {
                 "reference": "SCREEN_HEIGHT",
-                "size": 130
+                "size": 128
               },
               "percentageHeight": {
                 "reference": "SCREEN_HEIGHT",
-                "size": 130
+                "size": 128
               }
             },
             "event": {
@@ -582,18 +582,18 @@
             "style": "HY://Pojav/normal",
             "baseInfo": {
               "visibilityType": "ALWAYS",
-              "xPosition": 67,
+              "xPosition": 75,
               "yPosition": 990,
               "sizeType": "PERCENTAGE",
               "absoluteWidth": 50,
               "absoluteHeight": 50,
               "percentageWidth": {
                 "reference": "SCREEN_HEIGHT",
-                "size": 130
+                "size": 128
               },
               "percentageHeight": {
                 "reference": "SCREEN_HEIGHT",
-                "size": 130
+                "size": 128
               }
             },
             "event": {
@@ -659,17 +659,17 @@
             "baseInfo": {
               "visibilityType": "ALWAYS",
               "xPosition": 5,
-              "yPosition": 841,
+              "yPosition": 836,
               "sizeType": "PERCENTAGE",
               "absoluteWidth": 50,
               "absoluteHeight": 50,
               "percentageWidth": {
                 "reference": "SCREEN_HEIGHT",
-                "size": 130
+                "size": 128
               },
               "percentageHeight": {
                 "reference": "SCREEN_HEIGHT",
-                "size": 130
+                "size": 128
               }
             },
             "event": {
@@ -734,18 +734,18 @@
             "style": "HY://Pojav/normal",
             "baseInfo": {
               "visibilityType": "ALWAYS",
-              "xPosition": 129,
-              "yPosition": 841,
+              "xPosition": 145,
+              "yPosition": 836,
               "sizeType": "PERCENTAGE",
               "absoluteWidth": 50,
               "absoluteHeight": 50,
               "percentageWidth": {
                 "reference": "SCREEN_HEIGHT",
-                "size": 130
+                "size": 128
               },
               "percentageHeight": {
                 "reference": "SCREEN_HEIGHT",
-                "size": 130
+                "size": 128
               }
             },
             "event": {
@@ -811,17 +811,17 @@
             "baseInfo": {
               "visibilityType": "ALWAYS",
               "xPosition": 5,
-              "yPosition": 691,
+              "yPosition": 682,
               "sizeType": "PERCENTAGE",
               "absoluteWidth": 50,
               "absoluteHeight": 50,
               "percentageWidth": {
                 "reference": "SCREEN_HEIGHT",
-                "size": 130
+                "size": 128
               },
               "percentageHeight": {
                 "reference": "SCREEN_HEIGHT",
-                "size": 130
+                "size": 128
               }
             },
             "event": {
@@ -886,18 +886,18 @@
             "style": "HY://Pojav/normal",
             "baseInfo": {
               "visibilityType": "ALWAYS",
-              "xPosition": 129,
-              "yPosition": 691,
+              "xPosition": 145,
+              "yPosition": 682,
               "sizeType": "PERCENTAGE",
               "absoluteWidth": 50,
               "absoluteHeight": 50,
               "percentageWidth": {
                 "reference": "SCREEN_HEIGHT",
-                "size": 130
+                "size": 128
               },
               "percentageHeight": {
                 "reference": "SCREEN_HEIGHT",
-                "size": 130
+                "size": 128
               }
             },
             "event": {
@@ -962,18 +962,18 @@
             "style": "HY://Pojav/normal",
             "baseInfo": {
               "visibilityType": "ALWAYS",
-              "xPosition": 129,
+              "xPosition": 145,
               "yPosition": 990,
               "sizeType": "PERCENTAGE",
               "absoluteWidth": 50,
               "absoluteHeight": 50,
               "percentageWidth": {
                 "reference": "SCREEN_HEIGHT",
-                "size": 130
+                "size": 128
               },
               "percentageHeight": {
                 "reference": "SCREEN_HEIGHT",
-                "size": 130
+                "size": 128
               }
             },
             "event": {
@@ -1038,7 +1038,7 @@
             "style": "HY://Pojav/normal",
             "baseInfo": {
               "visibilityType": "ALWAYS",
-              "xPosition": 995,
+              "xPosition": 965,
               "yPosition": 990,
               "sizeType": "PERCENTAGE",
               "absoluteWidth": 50,
@@ -1115,7 +1115,7 @@
             "baseInfo": {
               "visibilityType": "ALWAYS",
               "xPosition": 995,
-              "yPosition": 590,
+              "yPosition": 656,
               "sizeType": "PERCENTAGE",
               "absoluteWidth": 50,
               "absoluteHeight": 50,
@@ -1197,7 +1197,7 @@
               "absoluteHeight": 50,
               "percentageWidth": {
                 "reference": "SCREEN_HEIGHT",
-                "size": 190
+                "size": 168
               },
               "percentageHeight": {
                 "reference": "SCREEN_HEIGHT",
@@ -1273,7 +1273,7 @@
               "absoluteHeight": 50,
               "percentageWidth": {
                 "reference": "SCREEN_HEIGHT",
-                "size": 190
+                "size": 168
               },
               "percentageHeight": {
                 "reference": "SCREEN_HEIGHT",
@@ -1349,7 +1349,7 @@
               "absoluteHeight": 50,
               "percentageWidth": {
                 "reference": "SCREEN_HEIGHT",
-                "size": 190
+                "size": 168
               },
               "percentageHeight": {
                 "reference": "SCREEN_HEIGHT",
@@ -1425,7 +1425,7 @@
               "absoluteHeight": 50,
               "percentageWidth": {
                 "reference": "SCREEN_HEIGHT",
-                "size": 190
+                "size": 168
               },
               "percentageHeight": {
                 "reference": "SCREEN_HEIGHT",
@@ -1511,11 +1511,11 @@
               "absoluteHeight": 50,
               "percentageWidth": {
                 "reference": "SCREEN_HEIGHT",
-                "size": 130
+                "size": 128
               },
               "percentageHeight": {
                 "reference": "SCREEN_HEIGHT",
-                "size": 130
+                "size": 128
               }
             },
             "event": {
@@ -1587,7 +1587,7 @@
               "absoluteHeight": 50,
               "percentageWidth": {
                 "reference": "SCREEN_HEIGHT",
-                "size": 190
+                "size": 168
               },
               "percentageHeight": {
                 "reference": "SCREEN_HEIGHT",

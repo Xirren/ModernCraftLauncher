@@ -70,8 +70,17 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 
+private data class DebugCommand(
+    val action: String,
+    val version: String?,
+    val driver: VulkanDriverOption?,
+    val sysmem: Boolean?,
+    val id: Long = System.nanoTime()
+)
+
 class MainActivity : ComponentActivity() {
     private val resumeTick = mutableIntStateOf(0)
+    private val pendingDebugCommand = mutableStateOf<DebugCommand?>(null)
 
     private val legacyPermLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -79,8 +88,20 @@ class MainActivity : ComponentActivity() {
         resumeTick.intValue++
     }
 
+    private fun parseDebugCommand(intent: Intent?): DebugCommand? {
+        if (!BuildConfig.DEBUG || intent == null) return null
+        val action = intent.getStringExtra("debug_action")?.trim()?.lowercase()
+        if (action.isNullOrEmpty()) return null
+        val version = intent.getStringExtra("version")?.trim()?.takeIf { it.isNotEmpty() }
+        val driver = intent.getStringExtra("driver")?.trim()?.takeIf { it.isNotEmpty() }
+            ?.let { VulkanDriverOption.fromId(it) }
+        val sysmem = if (intent.hasExtra("sysmem")) intent.getBooleanExtra("sysmem", false) else null
+        return DebugCommand(action = action, version = version, driver = driver, sysmem = sysmem)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        pendingDebugCommand.value = parseDebugCommand(intent)
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.auto(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.auto(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
@@ -93,8 +114,14 @@ class MainActivity : ComponentActivity() {
                 LauncherShell(
                     initialMcDir = prefs.getString("mc_dir", defaultMcDir) ?: defaultMcDir,
                     initialSelectedVersion = prefs.getString("selected_version", null),
+                    initialVulkanDriver = VulkanDriverOption.fromId(
+                        prefs.getString(VulkanDriverManager.PREF_KEY_VULKAN_DRIVER, null)
+                    ),
+                    initialTurnipSysmem = prefs.getBoolean(VulkanDriverManager.PREF_KEY_TURNIP_SYSMEM, false),
                     legacyDefaultMemoryMb = prefs.getInt("memory_mb", 2048),
                     resumeTick = resumeTick.intValue,
+                    debugCommand = pendingDebugCommand.value,
+                    onConsumeDebugCommand = { pendingDebugCommand.value = null },
                     hasStoragePermission = { checkStoragePermission() },
                     onRequestStoragePermission = { requestStoragePermission() },
                     onSavePrefs = { dir, selectedVer ->
@@ -103,10 +130,16 @@ class MainActivity : ComponentActivity() {
                             .putString("selected_version", selectedVer)
                             .apply()
                     },
+                    onSaveDriverPrefs = { driver, sysmem ->
+                        prefs.edit()
+                            .putString(VulkanDriverManager.PREF_KEY_VULKAN_DRIVER, driver.id)
+                            .putBoolean(VulkanDriverManager.PREF_KEY_TURNIP_SYSMEM, sysmem)
+                            .apply()
+                    },
                     onOpenControlEditor = {
                         startActivity(Intent(this, ControlEditorActivity::class.java))
                     },
-                    onLaunch = { account, dir, versionId, settings ->
+                    onLaunch = { account, dir, versionId, settings, vulkanDriver, turnipSysmem ->
                         val intent = Intent(this, GameActivity::class.java).apply {
                             putExtra(GameActivity.EXTRA_USERNAME, account.username)
                             putExtra(GameActivity.EXTRA_ACCOUNT_TYPE, account.type.name)
@@ -121,12 +154,20 @@ class MainActivity : ComponentActivity() {
                             putExtra(GameActivity.EXTRA_EXTRA_JVM_ARGS, settings.extraJvmArgs)
                             putExtra(GameActivity.EXTRA_EXTRA_GAME_ARGS, settings.extraGameArgs)
                             putExtra(GameActivity.EXTRA_SERVER_ADDRESS, settings.serverAddress)
+                            putExtra(GameActivity.EXTRA_VULKAN_DRIVER, vulkanDriver.id)
+                            putExtra(GameActivity.EXTRA_TURNIP_SYSMEM, turnipSysmem)
                         }
                         startActivity(intent)
                     }
                 )
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        parseDebugCommand(intent)?.let { pendingDebugCommand.value = it }
     }
 
     override fun onResume() {
@@ -186,13 +227,18 @@ class MainActivity : ComponentActivity() {
 private fun LauncherShell(
     initialMcDir: String,
     initialSelectedVersion: String?,
+    initialVulkanDriver: VulkanDriverOption,
+    initialTurnipSysmem: Boolean,
     legacyDefaultMemoryMb: Int,
     resumeTick: Int,
+    debugCommand: DebugCommand?,
+    onConsumeDebugCommand: () -> Unit,
     hasStoragePermission: () -> Boolean,
     onRequestStoragePermission: () -> Unit,
     onSavePrefs: (String, String?) -> Unit,
+    onSaveDriverPrefs: (VulkanDriverOption, Boolean) -> Unit,
     onOpenControlEditor: () -> Unit,
-    onLaunch: (LauncherAccount, String, String, InstanceSettings) -> Unit
+    onLaunch: (LauncherAccount, String, String, InstanceSettings, VulkanDriverOption, Boolean) -> Unit
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val scope = rememberCoroutineScope()
@@ -206,6 +252,8 @@ private fun LauncherShell(
     var mcDir by remember { mutableStateOf(initialMcDir) }
     var versions by remember { mutableStateOf<List<InstalledVersion>>(emptyList()) }
     var selectedVersionId by remember { mutableStateOf(initialSelectedVersion) }
+    var vulkanDriver by remember { mutableStateOf(initialVulkanDriver) }
+    var turnipSysmem by remember { mutableStateOf(initialTurnipSysmem) }
     var instanceSettingsMap by remember { mutableStateOf<Map<String, InstanceSettings>>(emptyMap()) }
     var editingInstanceId by remember { mutableStateOf<String?>(null) }
 
@@ -418,6 +466,80 @@ private fun LauncherShell(
         }
     }
 
+    fun triggerLaunch(
+        targetVersionId: String,
+        targetDriver: VulkanDriverOption = vulkanDriver,
+        targetSysmem: Boolean = turnipSysmem
+    ) {
+        if (isLaunching) return
+        val dir = mcDir.trim()
+        val settings = instanceSettingsMap[targetVersionId]
+            ?: InstanceSettingsStore.load(File(dir), targetVersionId, legacyDefaultMemoryMb)
+        onSavePrefs(dir, targetVersionId)
+
+        val currentAcc = accountState.activeAccount
+        if (currentAcc.needsRefresh()) {
+            if (BuildConfig.MSA_CLIENT_ID.isBlank()) {
+                authErrorMessage = "正版令牌已过期，且尚未配置 mcl.msa.clientId，无法刷新令牌"
+                activeTab = 2
+                return
+            }
+            isLaunching = true
+            scope.launch {
+                try {
+                    val refreshed = MicrosoftAuthClient.refreshMicrosoftAccount(
+                        clientId = BuildConfig.MSA_CLIENT_ID,
+                        account = currentAcc
+                    )
+                    val saved = withContext(Dispatchers.IO) {
+                        AccountStore.save(
+                            context.filesDir,
+                            AccountStore.upsertMicrosoftAccount(accountState, refreshed)
+                        )
+                    }
+                    accountState = saved
+                    onLaunch(refreshed, dir, targetVersionId, settings, targetDriver, targetSysmem)
+                } catch (ce: CancellationException) {
+                    throw ce
+                } catch (t: Throwable) {
+                    authErrorMessage = "刷新微软账户令牌失败：${t.message}，请重新登录"
+                    activeTab = 2
+                } finally {
+                    isLaunching = false
+                }
+            }
+        } else {
+            onLaunch(currentAcc, dir, targetVersionId, settings, targetDriver, targetSysmem)
+        }
+    }
+
+    LaunchedEffect(debugCommand?.id, runtimeReady, versions, selectedVersionId) {
+        val cmd = debugCommand ?: return@LaunchedEffect
+        val nextDriver = cmd.driver ?: vulkanDriver
+        val nextSysmem = cmd.sysmem ?: turnipSysmem
+        if (cmd.driver != null || cmd.sysmem != null) {
+            vulkanDriver = nextDriver
+            turnipSysmem = nextSysmem
+            onSaveDriverPrefs(nextDriver, nextSysmem)
+        }
+        when (cmd.action) {
+            "set_driver" -> {
+                onConsumeDebugCommand()
+            }
+            "launch" -> {
+                if (!runtimeReady) return@LaunchedEffect
+                val targetVer = cmd.version ?: selectedVersionId ?: versions.firstOrNull()?.id
+                if (targetVer == null) return@LaunchedEffect
+                selectedVersionId = targetVer
+                onConsumeDebugCommand()
+                triggerLaunch(targetVer, nextDriver, nextSysmem)
+            }
+            else -> {
+                onConsumeDebugCommand()
+            }
+        }
+    }
+
     LaunchedEffect(Unit) {
         vkCaps = VulkanProbe.probe()
         scan()
@@ -597,47 +719,8 @@ private fun LauncherShell(
                 onGoToDownload = { activeTab = 1 },
                 onGoToSettings = { activeTab = 2 },
                 onLaunchClick = {
-                    if (isLaunching) return@HomeTab
                     val ver = selectedVersionId ?: return@HomeTab
-                    val dir = mcDir.trim()
-                    val settings = instanceSettingsMap[ver]
-                        ?: InstanceSettingsStore.load(File(dir), ver, legacyDefaultMemoryMb)
-                    onSavePrefs(dir, ver)
-
-                    val currentAcc = accountState.activeAccount
-                    if (currentAcc.needsRefresh()) {
-                        if (BuildConfig.MSA_CLIENT_ID.isBlank()) {
-                            authErrorMessage = "正版令牌已过期，且尚未配置 mcl.msa.clientId，无法刷新令牌"
-                            activeTab = 2
-                            return@HomeTab
-                        }
-                        isLaunching = true
-                        scope.launch {
-                            try {
-                                val refreshed = MicrosoftAuthClient.refreshMicrosoftAccount(
-                                    clientId = BuildConfig.MSA_CLIENT_ID,
-                                    account = currentAcc
-                                )
-                                val saved = withContext(Dispatchers.IO) {
-                                    AccountStore.save(
-                                        context.filesDir,
-                                        AccountStore.upsertMicrosoftAccount(accountState, refreshed)
-                                    )
-                                }
-                                accountState = saved
-                                onLaunch(refreshed, dir, ver, settings)
-                            } catch (ce: CancellationException) {
-                                throw ce
-                            } catch (t: Throwable) {
-                                authErrorMessage = "刷新微软账户令牌失败：${t.message}，请重新登录"
-                                activeTab = 2
-                            } finally {
-                                isLaunching = false
-                            }
-                        }
-                    } else {
-                        onLaunch(currentAcc, dir, ver, settings)
-                    }
+                    triggerLaunch(ver)
                 }
             )
             1 -> DownloadTab(
@@ -736,6 +819,16 @@ private fun LauncherShell(
                 onMcDirChange = { mcDir = it },
                 storageGranted = storageGranted,
                 vkCaps = vkCaps,
+                vulkanDriver = vulkanDriver,
+                onSelectVulkanDriver = { driver ->
+                    vulkanDriver = driver
+                    onSaveDriverPrefs(driver, turnipSysmem)
+                },
+                turnipSysmem = turnipSysmem,
+                onToggleTurnipSysmem = { enabled ->
+                    turnipSysmem = enabled
+                    onSaveDriverPrefs(vulkanDriver, enabled)
+                },
                 onRequestStoragePermission = {
                     onRequestStoragePermission()
                     scan()

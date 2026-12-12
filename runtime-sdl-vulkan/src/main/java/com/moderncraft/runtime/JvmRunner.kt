@@ -13,6 +13,8 @@ data class JvmLaunchConfig(
     val lwjglNativesDir: File,
     val jnaNativesDir: File,
     val jvmArgs: List<String>,
+    val customVulkanDriverDir: File? = null,
+    val customVulkanDriverLib: String? = null,
     val extraEnv: Map<String, String> = emptyMap()
 )
 
@@ -62,6 +64,11 @@ object JvmRunner {
             "/system_ext/lib64"
         ).distinct().joinToString(":")
 
+        val hasCustomDriver = config.customVulkanDriverDir != null &&
+            !config.customVulkanDriverLib.isNullOrBlank() &&
+            File(config.customVulkanDriverDir, config.customVulkanDriverLib).isFile
+        val useVkShim = vkCaps.needsVkShim || hasCustomDriver
+
         val env = linkedMapOf(
             "HOME" to config.workingDir.absolutePath,
             "JAVA_HOME" to config.javaHome.absolutePath,
@@ -70,8 +77,16 @@ object JvmRunner {
             "LD_LIBRARY_PATH" to ldLibraryPath,
             "ALSOFT_DRIVERS" to "opensl",
             "SDL_VIDEODRIVER" to "android",
-            "VKSHIM_ENABLE" to if (vkCaps.needsVkShim) "1" else "0"
+            "VKSHIM_ENABLE" to if (useVkShim) "1" else "0"
         )
+        if (hasCustomDriver) {
+            val tmpDir = File(context.cacheDir, "adrenotools_tmp").apply { mkdirs() }
+            env["MCL_VK_DRIVER_DIR"] = config.customVulkanDriverDir!!.absolutePath
+            env["MCL_VK_DRIVER_LIB"] = config.customVulkanDriverLib!!
+            env["MCL_VK_HOOK_DIR"] = nativeLibDir
+            env["MCL_VK_TMP_DIR"] = tmpDir.absolutePath
+            onLog("Custom Vulkan driver: ${config.customVulkanDriverDir.name}/${config.customVulkanDriverLib}")
+        }
         env.putAll(config.extraEnv)
 
         env.forEach { (k, v) ->
@@ -106,7 +121,7 @@ object JvmRunner {
         RuntimeBridge.nativeInitializeHooks()
         RuntimeBridge.nativeChdir(config.workingDir.absolutePath)
 
-        val vkLibName = if (vkCaps.needsVkShim) "libvkshim.so" else "libvulkan.so"
+        val vkLibName = if (useVkShim) "libvkshim.so" else "libvulkan.so"
         val finalArgs = buildList {
             add(File(config.javaHome, "bin/java").absolutePath)
             config.jvmArgs.forEach { arg ->

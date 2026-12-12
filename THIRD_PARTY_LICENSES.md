@@ -12,6 +12,9 @@ The distributed application bundles or links against the following third-party o
 | **SDL3** (native library & `org.libsdl.app.*` Android Java bridge) | zlib License | https://github.com/libsdl-org/SDL |
 | **LWJGL 3** | BSD-3-Clause | https://github.com/LWJGL/lwjgl3 |
 | **ByteHook** | MIT License | https://github.com/bytedance/bhook |
+| **libadrenotools / liblinkernsbypass** | BSD-2-Clause | https://github.com/bylaws/libadrenotools |
+| **Mesa Turnip** (bundled via [whitebelyash/AdrenoToolsDrivers](https://github.com/whitebelyash/AdrenoToolsDrivers)) | MIT License | https://mesa3d.org/ & https://github.com/whitebelyash/AdrenoToolsDrivers |
+| **Mesa PanVK** (bundled via [faux123/panvk-faux123-driver-ace](https://github.com/faux123/panvk-faux123-driver-ace), based on [zenithblue-oss/panvk-kbase-android](https://github.com/zenithblue-oss/panvk-kbase-android)) | MIT License (with Linux `mali_kbase` UAPI headers under GPL-2.0 WITH Linux-syscall-note) | https://mesa3d.org/ & https://canonspike.com/drivers/ |
 | **shaderc** | Apache-2.0 | https://github.com/google/shaderc |
 | **SPIRV-Cross / SPIRV-Tools / SPIRV-Headers / glslang** | Apache-2.0 / MIT / BSD | https://github.com/KhronosGroup |
 | **libffi** | MIT License | https://github.com/libffi/libffi |

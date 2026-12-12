@@ -171,6 +171,11 @@ void *mcl_load_vulkan_loader(void) {
     if (useShim != NULL && strcmp(useShim, "1") == 0) {
         handle = dlopen("libvkshim.so", RTLD_LOCAL | RTLD_NOW);
         if (handle != NULL) {
+            typedef void (*vkshim_prepare_fn)(void);
+            vkshim_prepare_fn prep = (vkshim_prepare_fn) dlsym(handle, "vkshim_prepare");
+            if (prep != NULL) {
+                prep();
+            }
             MCL_LOG("Vulkan loader: using libvkshim.so");
         } else {
             MCL_ERR("Failed to load libvkshim.so: %s, falling back to system libvulkan.so", dlerror());

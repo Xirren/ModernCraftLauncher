@@ -1,9 +1,15 @@
+import org.apache.commons.compress.archivers.tar.TarArchiveEntry
 import org.apache.commons.compress.archivers.tar.TarArchiveInputStream
+import org.apache.commons.compress.archivers.tar.TarArchiveOutputStream
+import org.tukaani.xz.LZMA2Options
 import org.tukaani.xz.XZInputStream
+import org.tukaani.xz.XZOutputStream
 import java.io.BufferedInputStream
+import java.io.BufferedOutputStream
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URI
+import java.util.zip.ZipFile
 
 plugins {
     alias(libs.plugins.android.application) apply false
@@ -145,5 +151,120 @@ val preparePrebuiltRuntime by tasks.registering {
         marker.writeText(stamp)
         assetsMarker.writeText(stamp)
         logger.lifecycle("[mcl-natives] Prebuilt runtime ($stamp) ready.")
+    }
+}
+
+val prepareTurnipDrivers by tasks.registering {
+    group = "build setup"
+    description = "Downloads and bundles Turnip (Adreno) and PanVK (Mali) AdrenoTools driver zips into APK assets"
+
+    val cacheDir = layout.projectDirectory.dir(".gradle/mcl-natives/drivers")
+    val outDir = layout.projectDirectory.dir("app/build/bundled-drivers/drivers")
+
+    outputs.dir(outDir)
+
+    doLast {
+        val drivers = listOf(
+            Triple(
+                "stu_v2",
+                "turnip-stable-v2.zip",
+                "https://github.com/whitebelyash/AdrenoToolsDrivers/releases/download/stu_v2/stable-turnip-V2.zip"
+            ),
+            Triple(
+                "tu_v32",
+                "turnip-mainline-v32.zip",
+                "https://github.com/whitebelyash/AdrenoToolsDrivers/releases/download/tu_v32/mainline-turnip-V32.zip"
+            ),
+            Triple(
+                "panvk-faux123-v2.0.0",
+                "panvk-faux123-v2.0.0.zip",
+                "https://github.com/faux123/panvk-faux123-driver-ace/releases/download/v2.0.0/panvk_faux123_universal_v2.0.0.adpkg.zip"
+            )
+        )
+
+        fun downloadWithRedirects(urlStr: String, dest: File) {
+            if (dest.exists() && dest.length() > 0) {
+                logger.lifecycle("[mcl-drivers] Using cached ${dest.name}")
+                return
+            }
+            dest.parentFile.mkdirs()
+            logger.lifecycle("[mcl-drivers] Downloading $urlStr ...")
+            val tmp = File(dest.parentFile, "${dest.name}.tmp")
+            var currentUrl = urlStr
+            var redirects = 0
+            while (true) {
+                val conn = URI(currentUrl).toURL().openConnection() as HttpURLConnection
+                conn.instanceFollowRedirects = false
+                conn.connectTimeout = 30_000
+                conn.readTimeout = 120_000
+                conn.setRequestProperty("User-Agent", "ModernCraftLauncher-Gradle")
+                val code = conn.responseCode
+                if (code in 300..399) {
+                    val loc = conn.getHeaderField("Location")
+                        ?: error("Redirect ($code) without Location header for $currentUrl")
+                    conn.disconnect()
+                    currentUrl = URI(currentUrl).resolve(loc).toString()
+                    if (++redirects > 10) error("Too many redirects for $urlStr")
+                    continue
+                }
+                if (code != 200) {
+                    conn.disconnect()
+                    error("Failed to download $urlStr (HTTP $code)")
+                }
+                conn.inputStream.use { input ->
+                    tmp.outputStream().use { output -> input.copyTo(output) }
+                }
+                conn.disconnect()
+                break
+            }
+            if (!tmp.renameTo(dest)) {
+                tmp.copyTo(dest, overwrite = true)
+                tmp.delete()
+            }
+        }
+
+        val targetRoot = outDir.asFile
+        targetRoot.mkdirs()
+        for ((tag, fileName, url) in drivers) {
+            val cached = cacheDir.asFile.resolve("$tag/$fileName")
+            downloadWithRedirects(url, cached)
+            val baseName = fileName.removeSuffix(".zip")
+            val xzName = "$baseName.tar.xz"
+            val dest = targetRoot.resolve(xzName)
+            val versionFile = targetRoot.resolve("$baseName.version")
+            val expectedStamp = "$tag-${cached.length()}"
+            if (dest.isFile && versionFile.isFile && versionFile.readText().trim() == expectedStamp) {
+                continue
+            }
+            logger.lifecycle("[mcl-drivers] Recompressing $fileName -> $xzName (LZMA2) ...")
+            val tmpDest = targetRoot.resolve("$xzName.tmp")
+            ZipFile(cached).use { zf ->
+                XZOutputStream(BufferedOutputStream(tmpDest.outputStream()), LZMA2Options(6)).use { xzOut ->
+                    TarArchiveOutputStream(xzOut).use { tarOut ->
+                        tarOut.setLongFileMode(TarArchiveOutputStream.LONGFILE_POSIX)
+                        val entries = zf.entries()
+                        while (entries.hasMoreElements()) {
+                            val entry = entries.nextElement()
+                            if (entry.isDirectory) continue
+                            val data = zf.getInputStream(entry).readBytes()
+                            val tarEntry = TarArchiveEntry(entry.name)
+                            tarEntry.size = data.size.toLong()
+                            tarOut.putArchiveEntry(tarEntry)
+                            tarOut.write(data)
+                            tarOut.closeArchiveEntry()
+                        }
+                    }
+                }
+            }
+            if (!tmpDest.renameTo(dest)) {
+                tmpDest.copyTo(dest, overwrite = true)
+                tmpDest.delete()
+            }
+            versionFile.writeText(expectedStamp)
+            // Remove legacy .zip / dot-stamp if present
+            targetRoot.resolve(fileName).delete()
+            targetRoot.resolve(".$xzName.stamp").delete()
+        }
+        logger.lifecycle("[mcl-drivers] Bundled Turnip/PanVK drivers ready.")
     }
 }

@@ -34,8 +34,8 @@ android {
         applicationId = "com.moderncraft.launcher"
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
-        versionCode = 111
-        versionName = "1.1.1"
+        versionCode = 120
+        versionName = "1.2.0"
 
         val localProps = Properties().apply {
             val f = rootProject.file("local.properties")
@@ -115,6 +115,7 @@ android {
     sourceSets {
         getByName("main") {
             assets.srcDir(layout.buildDirectory.dir("prebuilt-assets"))
+            assets.srcDir(layout.buildDirectory.dir("bundled-drivers"))
         }
     }
 
@@ -231,4 +232,5 @@ tasks.withType<MergeSourceSetFolders>().configureEach {
 
 tasks.named("preBuild") {
     dependsOn(rootProject.tasks.named("preparePrebuiltRuntime"))
+    dependsOn(rootProject.tasks.named("prepareTurnipDrivers"))
 }

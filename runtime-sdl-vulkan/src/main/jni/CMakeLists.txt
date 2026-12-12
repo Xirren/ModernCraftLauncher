@@ -43,6 +43,12 @@ target_link_libraries(
     dl
 )
 
+if(CMAKE_ANDROID_ARCH_ABI STREQUAL "arm64-v8a")
+    add_subdirectory(third_party/libadrenotools)
+    target_link_libraries(vkshim PRIVATE adrenotools)
+    target_compile_definitions(vkshim PRIVATE MCL_HAS_ADRENOTOOLS=1)
+endif()
+
 add_library(
     vulkan_checker
     SHARED
