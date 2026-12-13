@@ -20,7 +20,7 @@
 
 ## 构建
 
-需要 Android SDK（`compileSdk = 37`, `buildTools = 36.0.0`, `NDK = 28.2.13676358`）与 JDK 17/21（Gradle 8.14.4）。构建时会自动从 [ModernCraftLauncher-Natives](https://github.com/Xirren/ModernCraftLauncher-Natives) 的 Release 下载并缓存预编译原生库与精简版 OpenJDK 25（版本由 `gradle.properties` 中的 `mcl.natives.tag` 指定），并从 [whitebelyash/AdrenoToolsDrivers](https://github.com/whitebelyash/AdrenoToolsDrivers) 与 [faux123/panvk-faux123-driver-ace](https://github.com/faux123/panvk-faux123-driver-ace) 拉取内置 Turnip / PanVK 驱动包：
+需要 Android SDK（`compileSdk = 37`, `buildTools = 36.0.0`, `NDK = 28.2.13676358`）与 JDK 17–25（Gradle 9.3.1，AGP 9.1.0）。构建时会自动从 [ModernCraftLauncher-Natives](https://github.com/Xirren/ModernCraftLauncher-Natives) 的 Release 下载并缓存预编译原生库与精简版 OpenJDK 25（版本由 `gradle.properties` 中的 `mcl.natives.tag` 指定），并从 [whitebelyash/AdrenoToolsDrivers](https://github.com/whitebelyash/AdrenoToolsDrivers) 与 [faux123/panvk-faux123-driver-ace](https://github.com/faux123/panvk-faux123-driver-ace) 拉取内置 Turnip / PanVK 驱动包：
 
 ```bash
 ./gradlew :app:assembleDebug

@@ -20,7 +20,6 @@ buildscript {
 
 plugins {
     alias(libs.plugins.android.application)
-    alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
 }
 
@@ -117,9 +116,9 @@ android {
 
     sourceSets {
         getByName("main") {
-            assets.srcDir(layout.buildDirectory.dir("prebuilt-assets"))
+            assets.directories.add(layout.buildDirectory.dir("prebuilt-assets").get().asFile.absolutePath)
             if (enableCustomVulkanDrivers) {
-                assets.srcDir(layout.buildDirectory.dir("bundled-drivers"))
+                assets.directories.add(layout.buildDirectory.dir("bundled-drivers").get().asFile.absolutePath)
             }
         }
     }
@@ -128,11 +127,11 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+}
 
-    kotlin {
-        compilerOptions {
-            jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
-        }
+kotlin {
+    compilerOptions {
+        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
     }
 }
 
