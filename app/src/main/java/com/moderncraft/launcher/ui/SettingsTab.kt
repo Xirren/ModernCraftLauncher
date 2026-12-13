@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import com.moderncraft.core.AccountState
 import com.moderncraft.core.AccountType
 import com.moderncraft.core.LauncherAccount
+import com.moderncraft.launcher.VulkanDriverManager
 import com.moderncraft.launcher.VulkanDriverOption
 import com.moderncraft.runtime.VulkanCapabilities
 
@@ -205,48 +206,53 @@ fun SettingsTab(
             onClick = onOpenControlEditor
         )
 
-        // Section 4: Graphics Driver
-        SectionHeader("图形驱动")
+        val customDriverSupported = VulkanDriverManager.isCustomDriverSupported
+        val effectiveVulkanDriver = if (customDriverSupported) vulkanDriver else VulkanDriverOption.SYSTEM
 
-        val driverRowCount = if (vulkanDriver.isTurnip) 2 else 1
-        PreferenceRow(
-            title = "Vulkan 驱动",
-            subtitle = "${vulkanDriver.displayName} · ${vulkanDriver.subtitle}",
-            index = 0,
-            count = driverRowCount,
-            trailing = {
-                Icon(
-                    imageVector = MclIcons.ChevronRight,
-                    contentDescription = null,
-                    tint = cs.onSurfaceVariant,
-                    modifier = Modifier.size(20.dp)
-                )
-            },
-            onClick = { showDriverDialog = true }
-        )
-        if (vulkanDriver.isTurnip) {
+        // Section 4: Graphics Driver (arm64-v8a only; AdrenoTools / Turnip / PanVK do not exist on x86_64)
+        if (customDriverSupported) {
+            SectionHeader("图形驱动")
+
+            val driverRowCount = if (effectiveVulkanDriver.isTurnip) 2 else 1
             PreferenceRow(
-                title = "Turnip sysmem 模式",
-                subtitle = "禁用 GMEM（TU_DEBUG=sysmem），Adreno 830 / 710 花屏时可开启",
-                index = 1,
+                title = "Vulkan 驱动",
+                subtitle = "${effectiveVulkanDriver.displayName} · ${effectiveVulkanDriver.subtitle}",
+                index = 0,
                 count = driverRowCount,
                 trailing = {
-                    Switch(
-                        checked = turnipSysmem,
-                        onCheckedChange = onToggleTurnipSysmem
+                    Icon(
+                        imageVector = MclIcons.ChevronRight,
+                        contentDescription = null,
+                        tint = cs.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp)
                     )
                 },
-                onClick = { onToggleTurnipSysmem(!turnipSysmem) }
+                onClick = { showDriverDialog = true }
             )
+            if (effectiveVulkanDriver.isTurnip) {
+                PreferenceRow(
+                    title = "Turnip sysmem 模式",
+                    subtitle = "禁用 GMEM（TU_DEBUG=sysmem），Adreno 830 / 710 花屏时可开启",
+                    index = 1,
+                    count = driverRowCount,
+                    trailing = {
+                        Switch(
+                            checked = turnipSysmem,
+                            onCheckedChange = onToggleTurnipSysmem
+                        )
+                    },
+                    onClick = { onToggleTurnipSysmem(!turnipSysmem) }
+                )
+            }
         }
 
         // Section 5: Environment
         SectionHeader("运行环境")
 
-        val graphicsBackendSummary = if (vulkanDriver.isCustom) {
+        val graphicsBackendSummary = if (effectiveVulkanDriver.isCustom) {
             buildString {
-                append("Vulkan · ${vulkanDriver.displayName} (AdrenoTools)")
-                if (vulkanDriver.isTurnip && turnipSysmem) append(" · sysmem")
+                append("Vulkan · ${effectiveVulkanDriver.displayName} (AdrenoTools)")
+                if (effectiveVulkanDriver.isTurnip && turnipSysmem) append(" · sysmem")
             }
         } else {
             vkCaps?.let { "Vulkan ${it.versionString} · ${if (it.needsVkShim) "vkshim" else "原生直通"}" } ?: "探测中"
@@ -268,7 +274,7 @@ fun SettingsTab(
         }
     }
 
-    if (showDriverDialog) {
+    if (VulkanDriverManager.isCustomDriverSupported && showDriverDialog) {
         AlertDialog(
             onDismissRequest = { showDriverDialog = false },
             title = { Text("选择 Vulkan 驱动") },

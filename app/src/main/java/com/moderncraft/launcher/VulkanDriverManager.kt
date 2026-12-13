@@ -51,8 +51,10 @@ enum class VulkanDriverOption(
         get() = this == TURNIP_STABLE_V2 || this == TURNIP_MAINLINE_V32
 
     companion object {
-        fun fromId(id: String?): VulkanDriverOption =
-            entries.firstOrNull { it.id == id } ?: SYSTEM
+        fun fromId(id: String?): VulkanDriverOption {
+            if (!VulkanDriverManager.isCustomDriverSupported) return SYSTEM
+            return entries.firstOrNull { it.id == id } ?: SYSTEM
+        }
     }
 }
 
@@ -66,7 +68,11 @@ object VulkanDriverManager {
     const val PREF_KEY_VULKAN_DRIVER = "vulkan_driver_id"
     const val PREF_KEY_TURNIP_SYSMEM = "turnip_debug_sysmem"
 
+    val isCustomDriverSupported: Boolean
+        get() = BuildConfig.CUSTOM_VULKAN_DRIVERS_SUPPORTED
+
     fun prepareDriver(context: Context, option: VulkanDriverOption): PreparedVulkanDriver? {
+        if (!isCustomDriverSupported) return null
         val assetPath = option.assetPath ?: return null
         val fallbackMarker = option.versionMarker ?: return null
 

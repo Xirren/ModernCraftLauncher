@@ -24,6 +24,9 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
+val targetAbi = providers.gradleProperty("mcl.abi").orElse("arm64-v8a").get()
+val enableCustomVulkanDrivers = targetAbi == "arm64-v8a"
+
 android {
     namespace = "com.moderncraft.launcher"
     compileSdk = libs.versions.compileSdk.get().toInt()
@@ -60,9 +63,9 @@ android {
         buildConfigField("String", "MSA_CLIENT_ID", "\"${msaClientId.replace("\\", "\\\\").replace("\"", "\\\"")}\"")
         buildConfigField("String", "MSA_REDIRECT_HOST", "\"${msaRedirectHost.replace("\\", "\\\\").replace("\"", "\\\"")}\"")
         buildConfigField("String", "MSA_CALLBACK_PATH", "\"${msaCallbackPath.replace("\\", "\\\\").replace("\"", "\\\"")}\"")
+        buildConfigField("boolean", "CUSTOM_VULKAN_DRIVERS_SUPPORTED", enableCustomVulkanDrivers.toString())
 
         ndk {
-            val targetAbi = providers.gradleProperty("mcl.abi").orElse("arm64-v8a").get()
             abiFilters += listOf(targetAbi)
         }
     }
@@ -115,7 +118,9 @@ android {
     sourceSets {
         getByName("main") {
             assets.srcDir(layout.buildDirectory.dir("prebuilt-assets"))
-            assets.srcDir(layout.buildDirectory.dir("bundled-drivers"))
+            if (enableCustomVulkanDrivers) {
+                assets.srcDir(layout.buildDirectory.dir("bundled-drivers"))
+            }
         }
     }
 
@@ -232,5 +237,7 @@ tasks.withType<MergeSourceSetFolders>().configureEach {
 
 tasks.named("preBuild") {
     dependsOn(rootProject.tasks.named("preparePrebuiltRuntime"))
-    dependsOn(rootProject.tasks.named("prepareTurnipDrivers"))
+    if (enableCustomVulkanDrivers) {
+        dependsOn(rootProject.tasks.named("prepareTurnipDrivers"))
+    }
 }
